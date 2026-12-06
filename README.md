@@ -75,7 +75,7 @@ All listed in `.env.example`. Set them in Vercel → Project → Settings → En
 
 | Var | Needed for |
 |---|---|
-| `APP_URL` | Links in emails. `https://aipe-labs.vercel.app` in production |
+| `APP_URL` | Links in emails. `https://aipelabs.com` in production |
 | `DATABASE_URL` | Everything except the landing page. Use the pooled connection string |
 | `ADMIN_EMAILS` | Comma-separated team emails: `/admin` access and new-application alerts |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Sending email. `EMAIL_FROM` must be on a domain verified in Resend. Missing in production = every send fails (logged, visible in `/admin`) |
