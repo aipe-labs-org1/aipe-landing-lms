@@ -1,17 +1,22 @@
 import Link from "next/link";
 import { expireStale, listApplications, seatCounts, type Status } from "@/lib/applications";
 import { COHORT, formatDate } from "@/lib/cohort";
+import { emailStatus, KIND_LABEL } from "@/lib/email-status";
 import { decide } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-const TABS: { key: string; label: string; match: (s: Status) => boolean }[] = [
-  { key: "todo", label: "To review", match: (s) => s === "submitted" },
-  { key: "accepted", label: "Awaiting payment", match: (s) => s === "accepted" },
-  { key: "paid", label: "Paid", match: (s) => s === "paid" },
-  { key: "waitlist", label: "Waitlist", match: (s) => s === "waitlist" },
-  { key: "closed", label: "Rejected / expired", match: (s) => s === "rejected" || s === "expired" },
-  { key: "problem", label: "Refund needed", match: (s) => s === "refund_needed" },
+type Row = { status: Status; mail: ReturnType<typeof emailStatus> };
+const emailProblem = (a: Row) => a.mail.failed.length > 0 || a.mail.bounced.length > 0;
+
+const TABS: { key: string; label: string; match: (a: Row) => boolean }[] = [
+  { key: "todo", label: "To review", match: (a) => a.status === "submitted" },
+  { key: "accepted", label: "Awaiting payment", match: (a) => a.status === "accepted" },
+  { key: "paid", label: "Paid", match: (a) => a.status === "paid" },
+  { key: "waitlist", label: "Waitlist", match: (a) => a.status === "waitlist" },
+  { key: "closed", label: "Rejected / expired", match: (a) => a.status === "rejected" || a.status === "expired" },
+  { key: "problem", label: "Refund needed", match: (a) => a.status === "refund_needed" },
+  { key: "email", label: "Email problems", match: emailProblem },
   { key: "all", label: "All", match: () => true },
 ];
 
@@ -20,6 +25,7 @@ const DONE_TEXT: Record<string, string> = {
   accept: "Accepted. Payment email sent.",
   reject: "Rejected. Email sent.",
   resend: "Payment email sent again.",
+  resend_email: "Email sent again.",
 };
 
 function ago(d: Date): string {
@@ -32,11 +38,13 @@ export default async function ApplicationsPage({
 }: { searchParams: Promise<{ status?: string; error?: string; done?: string }> }) {
   const { status = "todo", error, done } = await searchParams;
   await expireStale();
-  const [apps, seats] = await Promise.all([listApplications(), seatCounts()]);
+  const [rawApps, seats] = await Promise.all([listApplications(), seatCounts()]);
+  const apps = rawApps.map((a) => ({ ...a, mail: emailStatus(a.events) }));
   const tab = TABS.find((t) => t.key === status) ?? TABS[0];
-  const rows = apps.filter((a) => tab.match(a.status));
+  const rows = apps.filter((a) => tab.match(a));
   const overdue = apps.filter((a) => a.status === "submitted" && Date.now() - new Date(a.created_at).getTime() > OVERDUE_HOURS * 36e5).length;
   const full = seats.taken >= COHORT.seatCap;
+  const mailProblems = apps.filter(emailProblem).length;
 
   return (
     <main className="page">
@@ -54,6 +62,7 @@ export default async function ApplicationsPage({
         <div className="stat"><strong>{seats.accepted}</strong><span>accepted, awaiting payment</span></div>
         <div className="stat"><strong>{seats.left}</strong><span>seats left to offer</span></div>
         <div className="stat"><strong style={{ color: overdue ? "var(--amber)" : undefined }}>{overdue}</strong><span>waiting over {OVERDUE_HOURS}h</span></div>
+        <div className="stat"><strong style={{ color: mailProblems ? "var(--amber)" : undefined }}>{mailProblems}</strong><span>with email problems</span></div>
       </div>
 
       {error && <div className="notice err" style={{ marginBottom: 16 }}>{error}</div>}
@@ -63,7 +72,7 @@ export default async function ApplicationsPage({
       <nav className="tabs">
         {TABS.map((t) => (
           <Link key={t.key} href={`/admin/applications?status=${t.key}`} aria-current={t.key === tab.key ? "page" : undefined}>
-            {t.label} ({apps.filter((a) => t.match(a.status)).length})
+            {t.label} ({apps.filter((a) => t.match(a)).length})
           </Link>
         ))}
       </nav>
@@ -98,6 +107,16 @@ export default async function ApplicationsPage({
                         <div className="small dim">pay by {formatDate(new Date(a.pay_deadline).toISOString(), true)}</div>
                       )}
                       {a.razorpay_payment_id && <div className="small dim">{a.razorpay_payment_id}</div>}
+                      {a.mail.failed.map((f) => (
+                        <div key={f.kind} className="small" style={{ color: "var(--amber)" }} title={f.error ?? undefined}>
+                          {KIND_LABEL[f.kind]} email failed
+                        </div>
+                      ))}
+                      {a.mail.bounced.map((b, i) => (
+                        <div key={i} className="small" style={{ color: "var(--amber)" }} title={b.reason ?? undefined}>
+                          {b.type}: {b.to} ({b.kind.replace("_", " ")}). Reach them another way
+                        </div>
+                      ))}
                       <details className="log">
                         <summary>log ({a.events.length})</summary>
                         {a.events.map((e, i) => (
@@ -118,6 +137,11 @@ export default async function ApplicationsPage({
                         {a.status === "accepted" && (
                           <button className="btn sm ghost" name="action" value="resend">Resend link</button>
                         )}
+                        {a.mail.failed.filter((f) => !(f.kind === "payment_link" && a.status === "accepted")).map((f) => (
+                          <button key={f.kind} className="btn sm ghost" name="action" value={`resend_email:${f.kind}`}>
+                            Resend {KIND_LABEL[f.kind]}
+                          </button>
+                        ))}
                       </form>
                     </td>
                   </tr>

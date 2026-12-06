@@ -1,9 +1,11 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import { createLoginLink, normalizeEmail } from "./auth";
 import { COHORT } from "./cohort";
 import { db } from "./db";
 import { sendEmail, type Email } from "./email";
+import { emailStatus, type EmailKind } from "./email-status";
 import * as emails from "./emails";
 import { adminEmails, appUrl } from "./env";
 import { newToken } from "./tokens";
@@ -36,13 +38,26 @@ async function log(tx: Tx, applicationId: string, action: string, actor: string,
     values (${applicationId}, ${action}, ${actor}, ${detail ? tx.json(detail as postgres.JSONValue) : null})`;
 }
 
-/** Sends an email and records the result in the application's log. */
-async function sendLogged(applicationId: string, kind: string, email: Email) {
-  const result = await sendEmail(email);
-  await log(db(), applicationId, result.ok ? `email_sent:${kind}` : `email_failed:${kind}`, "system", {
-    to: email.to,
-    ...(result.error ? { error: result.error } : { id: result.id }),
-  });
+/**
+ * Sends an email and records `email_sent:<kind>` or `email_failed:<kind>` in the application's log.
+ * Never throws, so a failed email can't break apply, accept or pay; the team sees it in /admin.
+ *
+ * `once`: emails that must only ever go out once per application (received, team alert, welcome) use a
+ * fixed idempotency key, so Resend drops a duplicate within 24h. Others (payment link, rejection, manual
+ * resends) get a fresh key per send, which still makes sendEmail's own retries safe.
+ */
+async function sendLogged(applicationId: string, kind: string, email: Email, opts: { once?: boolean } = {}) {
+  const idempotencyKey = opts.once ? `${applicationId}:${kind}` : `${applicationId}:${kind}:${randomUUID()}`;
+  const result = await sendEmail({ ...email, idempotencyKey });
+  try {
+    await log(db(), applicationId, result.ok ? `email_sent:${kind}` : `email_failed:${kind}`, "system", {
+      to: email.to,
+      attempts: result.attempts,
+      ...(result.error ? { error: result.error } : { id: result.id }),
+    });
+  } catch (err) {
+    console.error(`[email] could not log ${kind} for ${applicationId}`, err);
+  }
   return result;
 }
 
@@ -99,19 +114,25 @@ export async function submitApplication(input: {
 
   if (row.created) {
     const a = { ...input, email, status: row.status };
-    await sendLogged(row.id, "received", row.status === "waitlist" ? emails.waitlistReceived(a) : emails.applicationReceived(a));
+    await sendLogged(row.id, "received", receivedEmail(a), { once: true });
     const team = adminEmails();
-    if (team.length) await sendLogged(row.id, "team_alert", emails.newApplicationAlert(team, a, `${appUrl()}/admin/applications`));
+    if (team.length) await sendLogged(row.id, "team_alert", emails.newApplicationAlert(team, a, `${appUrl()}/admin/applications`), { once: true });
   }
   return { id: row.id, status: row.status, created: row.created };
 }
 
+function receivedEmail(a: { name: string; email: string; status: string }) {
+  return a.status === "waitlist" ? emails.waitlistReceived(a) : emails.applicationReceived(a);
+}
+
 // ---------- Review (#23) ----------
 
-export async function listApplications(): Promise<(Application & { events: { action: string; actor: string; created_at: Date }[] })[]> {
+export type AppEvent = { action: string; actor: string; created_at: Date; detail: Record<string, unknown> | null };
+
+export async function listApplications(): Promise<(Application & { events: AppEvent[] })[]> {
   return (await db()`
     select a.*,
-      coalesce((select json_agg(json_build_object('action', e.action, 'actor', e.actor, 'created_at', e.created_at) order by e.created_at desc)
+      coalesce((select json_agg(json_build_object('action', e.action, 'actor', e.actor, 'created_at', e.created_at, 'detail', e.detail) order by e.created_at desc)
                 from cohort.application_events e where e.application_id = a.id), '[]') as events
     from cohort.applications a where a.cohort = ${COHORT.id}
     order by case a.status when 'submitted' then 0 when 'accepted' then 1 when 'refund_needed' then 2 else 3 end, a.created_at asc`) as never;
@@ -226,15 +247,94 @@ export async function fulfillPayment(input: {
   });
 
   if (outcome.status === "granted" && "app" in outcome && outcome.app) {
-    const loginUrl = await createLoginLink(outcome.app.email, "/learn", 7 * 24 * 60);
-    await sendLogged(outcome.app.id, "welcome", emails.welcome(outcome.app, loginUrl, process.env.SLACK_INVITE_URL));
+    // Only the first fulfilment for an order gets here (row lock + status check above), and the fixed
+    // idempotency key stops a second welcome even if that ever changed.
+    await sendWelcomeEmail(outcome.app, { once: true });
   }
   return { status: outcome.status, email: outcome.email };
+}
+
+async function sendWelcomeEmail(app: Application, opts: { once?: boolean } = {}) {
+  const loginUrl = await createLoginLink(app.email, "/learn", 7 * 24 * 60);
+  return sendLogged(app.id, "welcome", emails.welcome(app, loginUrl, process.env.SLACK_INVITE_URL), opts);
 }
 
 export async function attachOrder(appId: string, orderId: string) {
   await db()`update cohort.applications set razorpay_order_id = ${orderId}, updated_at = now() where id = ${appId}`;
   await log(db(), appId, "order_created", "applicant", { orderId });
+}
+
+// ---------- Email failures and delivery (#29) ----------
+
+/** Admin "Resend email" for a send whose latest attempt failed. Rebuilds the email from current data. */
+export async function resendFailedEmail(id: string, kind: EmailKind, actor: string): Promise<DecisionResult> {
+  const [app] = (await db()`select * from cohort.applications where id = ${id} and cohort = ${COHORT.id}`) as unknown as Application[];
+  if (!app) return { ok: false, error: "Application not found." };
+  const events = await db()`select action, created_at, detail from cohort.application_events where application_id = ${id}`;
+  if (!emailStatus(events as never).failed.some((f) => f.kind === kind)) {
+    return { ok: false, error: "That email didn't fail, or it was already re-sent." };
+  }
+
+  let send: () => Promise<{ ok: boolean; error?: string }>;
+  switch (kind) {
+    case "received":
+      send = () => sendLogged(id, kind, receivedEmail(app));
+      break;
+    case "team_alert": {
+      const team = adminEmails();
+      if (!team.length) return { ok: false, error: "ADMIN_EMAILS is not set." };
+      send = () => sendLogged(id, kind, emails.newApplicationAlert(team, app, `${appUrl()}/admin/applications`));
+      break;
+    }
+    case "payment_link":
+      if (app.status !== "accepted" || !app.pay_deadline || new Date(app.pay_deadline) < new Date()) {
+        return { ok: false, error: "Payment links can only be re-sent while the application is accepted and inside its payment window." };
+      }
+      send = () => sendPaymentEmail(app);
+      break;
+    case "rejection":
+      if (app.status !== "rejected") return { ok: false, error: "This application is no longer rejected." };
+      send = () => sendLogged(id, kind, emails.rejected(app));
+      break;
+    case "welcome":
+      if (app.status !== "paid") return { ok: false, error: "Only paid applications get the welcome email." };
+      send = () => sendWelcomeEmail(app);
+      break;
+  }
+  await log(db(), id, `email_resend:${kind}`, actor);
+  const result = await send();
+  return result.ok ? { ok: true } : { ok: false, error: `Sending failed again: ${result.error}` };
+}
+
+/**
+ * Records a Resend delivery webhook (delivered, bounced, complained) against the application whose
+ * email it was. Emails not tied to an application (magic links) are ignored. Safe to call twice for
+ * the same delivery: Resend's message id (svix-id) is checked first.
+ */
+export async function recordEmailDelivery(input: {
+  deliveryId: string;
+  emailId: string;
+  status: "delivered" | "bounced" | "complained";
+  to?: string[];
+  bounce?: unknown;
+}): Promise<"recorded" | "duplicate" | "unknown_email"> {
+  const [sent] = await db()`
+    select application_id, action from cohort.application_events
+    where action like 'email_sent:%' and detail->>'id' = ${input.emailId}
+    order by created_at desc limit 1`;
+  if (!sent) return "unknown_email";
+  const [dupe] = await db()`
+    select 1 from cohort.application_events
+    where application_id = ${sent.application_id} and detail->>'delivery_id' = ${input.deliveryId} limit 1`;
+  if (dupe) return "duplicate";
+  const kind = String(sent.action).slice("email_sent:".length);
+  await log(db(), sent.application_id, `email_${input.status}:${kind}`, "resend", {
+    id: input.emailId,
+    delivery_id: input.deliveryId,
+    to: input.to ?? null,
+    ...(input.bounce ? { bounce: input.bounce } : {}),
+  });
+  return "recorded";
 }
 
 // ---------- Progress report for the team (#22) ----------

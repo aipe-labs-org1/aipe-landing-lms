@@ -46,11 +46,13 @@ export async function requestMagicLink(rawEmail: string, next = "/learn"): Promi
   const email = normalizeEmail(rawEmail);
   if (!(await canLogIn(email))) return;
   const link = await createLoginLink(email, next);
-  await sendEmail({
+  const result = await sendEmail({
     to: email,
     subject: "Your AIPE Labs login link",
     text: `Log in to AIPE Labs:\n\n${link}\n\nThe link works once and expires in ${LINK_MINUTES} minutes. If you didn't ask for it, ignore this email.`,
   });
+  // No application to log against, and the form stays silent so emails can't be probed: the log is it.
+  if (!result.ok) console.error(`[email] magic link to ${email} failed: ${result.error}`);
 }
 
 /** Consumes a login token and starts a session. Returns false if the token is invalid or used. */

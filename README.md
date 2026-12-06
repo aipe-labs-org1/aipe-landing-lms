@@ -18,7 +18,7 @@ Member ◄─ /learn (courses, progress, toolkit) ◄─ /onboarding (once) ◄�
 | Database | PostgreSQL (Supabase in production) via `postgres` | one `cohort` schema; SQL migrations in `db/migrations/`; row-level security on, no policies |
 | Auth | Email magic links, hashed tokens and sessions in Postgres | only paid members and the team (`ADMIN_EMAILS`) can log in |
 | Payments | Razorpay Checkout + webhook | one idempotent fulfilment path, seat cap enforced under a lock |
-| Email | Resend (printed to the server log when no key is set) | login links, payment links, welcome |
+| Email | Resend over HTTP, with retries and idempotency keys (printed to the server log in local dev when no key is set) | every send logged as `email_sent:*` / `email_failed:*`; failed ones can be re-sent from `/admin`; bounces tracked by webhook |
 | Lessons | MDX files in `content/<course>/` read from disk | text, plus video via Bunny (signed), Loom or YouTube |
 | Toolkit | Files in `toolkit/` listed in `manifest.json` | member-only downloads of skills, prompts and agents |
 | Landing page | Hand-written `landing/index.html`, dates filled from `lib/cohort.ts` | |
@@ -78,7 +78,9 @@ All listed in `.env.example`. Set them in Vercel → Project → Settings → En
 | `APP_URL` | Links in emails. `https://aipe-labs.vercel.app` in production |
 | `DATABASE_URL` | Everything except the landing page. Use the pooled connection string |
 | `ADMIN_EMAILS` | Comma-separated team emails: `/admin` access and new-application alerts |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Sending email. `EMAIL_FROM` must be on a domain verified in Resend |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Sending email. `EMAIL_FROM` must be on a domain verified in Resend. Missing in production = every send fails (logged, visible in `/admin`) |
+| `EMAIL_REPLY_TO` | Reply-to on every email. An inbox the team reads |
+| `RESEND_WEBHOOK_SECRET` | Webhook at `<APP_URL>/api/resend/webhook`, events `email.delivered`, `email.bounced`, `email.complained`. Bounces show in `/admin/applications` → Email problems |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Creating orders and verifying Checkout signatures |
 | `RAZORPAY_WEBHOOK_SECRET` | Webhook at `<APP_URL>/api/razorpay/webhook`, events `payment.captured` and `order.paid` |
 | `BUNNY_LIBRARY_ID`, `BUNNY_TOKEN_KEY` | Signed video embeds. Turn on token authentication in the Bunny Stream library |
@@ -133,7 +135,8 @@ Also available: `<Note>` and `<Warning>`. Course titles and day-7 outcomes are i
 2. **Accept** (admin). Sets a 72h payment window and emails a `/pay/<token>` link. Blocked when paid + held seats reach 20. Unpaid acceptances expire on the next page load after the deadline and free the seat.
 3. **Pay.** The server creates a Razorpay order. Access is granted only after the Checkout signature verifies or the webhook arrives; both paths call the same idempotent fulfilment, under a lock, so no double enrolment and no 21st seat. The payer is logged in on the spot and gets a welcome email with a 7-day login link.
 4. **Onboard.** First login sends the member to `/onboarding`; answers go to `cohort.onboarding` (migration 004). Then `/learn/start`.
-5. **Learn.** `/learn/*` checks for a paid enrollment and a completed onboarding on every request. Run `npm run db:migrate` before deploying this version.
+5. **Email.** Every email an application triggers is logged in `application_events` as `email_sent:<kind>` or `email_failed:<kind>` (kinds: `received`, `team_alert`, `payment_link`, `rejection`, `welcome`). A failed send never blocks the flow: `sendEmail` retries 429/5xx/network errors twice with the same idempotency key, then gives up and the row appears under **Email problems** with a **Resend** button. Received, team alert and welcome use a fixed key per application, so Resend drops duplicates within 24h. Run `npm run db:migrate` (migration 005) before deploying this version.
+6. **Learn.** `/learn/*` checks for a paid enrollment and a completed onboarding on every request. Run `npm run db:migrate` before deploying this version.
 
 ## Social card
 

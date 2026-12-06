@@ -88,7 +88,8 @@ All optional locally; without them the app still runs.
 
 | To test | Add to `.env.local` |
 |---|---|
-| Real emails | `RESEND_API_KEY`, `EMAIL_FROM` (otherwise emails print to the server log) |
+| Real emails | `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO` (otherwise emails print to the server log). Failed sends show under `/admin/applications` → Email problems |
+| Email delivery webhook | `RESEND_WEBHOOK_SECRET`; point a Resend webhook (or a tunnel) at `/api/resend/webhook` |
 | Payment | Razorpay **test** keys: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` |
 | Protected video | `BUNNY_LIBRARY_ID`, `BUNNY_TOKEN_KEY`. Loom (`loom:<id>`) and YouTube (`youtube:<id>`) lessons work without keys |
 | Welcome-email Slack link | `SLACK_INVITE_URL` |
