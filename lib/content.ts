@@ -5,6 +5,8 @@ import matter from "gray-matter";
 import { cache } from "react";
 import { z } from "zod";
 import { COHORT } from "./cohort";
+import { splitSections } from "./sections";
+import { stepsFor, type QuizQuestion, type StepKey } from "./steps";
 
 const CONTENT_DIR = path.join(process.cwd(), "content");
 
@@ -14,6 +16,13 @@ const courseSchema = z.object({
   description: z.string(),
   outcome: z.string(),
   order: z.number(),
+  // Course landing page (#35). All optional; the page falls back to sensible defaults.
+  level: z.string().default("Beginner to intermediate"),
+  instructors: z.array(z.object({ name: z.string(), role: z.string().optional(), url: z.string().optional() })).default([]),
+  learn: z.array(z.string()).default([]),
+  about: z.string().optional(),
+  audience: z.string().optional(),
+  updated: z.string().optional(),
 });
 
 /** How lessons are classified. Used for the badge on a lesson and the /admin/content tracker. */
@@ -34,17 +43,46 @@ const lessonFrontMatter = z.object({
   stack: z.enum(STACKS).optional(),
   /** "draft" = still being written or recorded (tracked in /admin/content). */
   status: z.enum(["draft", "ready"]).default("ready"),
+  /** What the member can do after the day (shown on the course landing page). */
+  objectives: z.array(z.string()).default([]),
+  /** Daily quiz (#36). `answer` is the index into `options`. */
+  quiz: z.array(z.object({
+    q: z.string(),
+    options: z.array(z.string()).min(2),
+    answer: z.number().int().min(0),
+    explain: z.string().optional(),
+  })).default([]),
+  /** Fraction of questions to get right to pass. */
+  passScore: z.number().min(0).max(1).default(0.8),
+  /** Practical work checklist (#37). */
+  checklist: z.array(z.string()).default([]),
+  /** Daily GitHub update (#38). Default: on when the day has practical work. */
+  github: z.boolean().optional(),
+  /** Downloads for the day (#39). Files live in content/<course>/assets/. */
+  assets: z.array(z.object({
+    title: z.string(),
+    file: z.string().regex(/^[\w.-]+$/, "file must be a plain file name inside content/<course>/assets"),
+    kind: z.enum(["pdf", "prompt", "skill", "template", "other"]).default("other"),
+    description: z.string().optional(),
+  })).default([]),
 });
 
 export type Course = z.infer<typeof courseSchema> & { slug: string; lessons: LessonMeta[] };
-export type LessonMeta = Omit<z.infer<typeof lessonFrontMatter>, "day"> & {
+type FrontMatter = z.infer<typeof lessonFrontMatter>;
+export type LessonMeta = Omit<FrontMatter, "day" | "quiz" | "checklist"> & {
   /** "<course>/<lesson>", the key used in lesson_progress */
   id: string;
   course: string;
   slug: string;
   day: number;
+  /** The parts of this day, in order (video, content, quiz, practical, github). */
+  steps: StepKey[];
+  quizCount: number;
+  checklistCount: number;
 };
-export type Lesson = LessonMeta & { body: string };
+/** Full lesson. `quiz` carries the answers: keep it on the server. */
+export type Lesson = LessonMeta & { body: string; practical: string | null; quiz: QuizQuestion[]; checklist: string[] };
+
 
 /** File name convention: content/<course>/<day>-<slug>.mdx, e.g. 1-setup-and-claude-md.mdx */
 function parseFileName(file: string): { day: number | null; slug: string } {
@@ -63,7 +101,26 @@ async function loadLessonFile(course: string, file: string): Promise<Lesson> {
   const { day: fileDay, slug } = parseFileName(file);
   const day = parsed.data.day ?? fileDay;
   if (!day) throw new Error(`content/${course}/${file}: no day (use "<day>-<slug>.mdx" or front matter "day")`);
-  return { ...parsed.data, day, id: `${course}/${slug}`, course, slug, body: content };
+  const { quiz, checklist, ...front } = parsed.data;
+  const { content: body, practical } = splitSections(content);
+  const steps = stepsFor({
+    type: front.type, videoId: front.videoId, hasQuiz: quiz.length > 0,
+    hasPractical: practical !== null || checklist.length > 0, github: front.github,
+  });
+  for (const [i, q] of quiz.entries()) {
+    if (q.answer >= q.options.length) throw new Error(`content/${course}/${file}: quiz question ${i + 1} has answer ${q.answer} but only ${q.options.length} options`);
+  }
+  return {
+    ...front, day, id: `${course}/${slug}`, course, slug, steps,
+    quizCount: quiz.length, checklistCount: checklist.length,
+    body, practical, quiz, checklist,
+  };
+}
+
+/** Lesson without the body or quiz answers: safe to hand to client components. */
+function toMeta(l: Lesson): LessonMeta {
+  const { body: _b, practical: _p, quiz: _q, checklist: _c, ...meta } = l;
+  return meta;
 }
 
 export const getCourses = cache(async (): Promise<Course[]> => {
@@ -75,7 +132,7 @@ export const getCourses = cache(async (): Promise<Course[]> => {
       );
       const files = (await readdir(path.join(CONTENT_DIR, d.name))).filter((f) => /\.mdx?$/.test(f));
       const lessons = (await Promise.all(files.map((f) => loadLessonFile(d.name, f))))
-        .map(({ body: _body, ...m }) => m)
+        .map(toMeta)
         .sort((a, b) => a.day - b.day || a.order - b.order || a.slug.localeCompare(b.slug));
       return { ...meta, slug: d.name, lessons };
     }),

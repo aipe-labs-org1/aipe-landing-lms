@@ -53,7 +53,8 @@ npm install && npm run db:start && npm run db:seed && npm run local:start
 | `/pay/<token>` | Accepted applicant pays ₹4,999 with Razorpay Checkout |
 | `/login` | Email magic link (paid members and team only) |
 | `/onboarding` | Two-minute set-up form every paid member fills in once (GitHub username, background, tool, stack, product idea). `/learn` redirects here until done |
-| `/learn` | LMS. Paid, onboarded members only; team can preview. `/learn/start` explains how it works |
+| `/learn` | LMS. Paid, onboarded members only; team can preview. `/learn/<course>` is the course page, `/learn/<course>/<lesson>?step=` the two-pane lesson (video, lesson, quiz, practical work, GitHub update) with a progress bar. `/learn/start` explains how it works |
+| `/courses/<course>` | Public course page: outline and what you'll learn, no lesson content. Applying is the way in |
 | `/learn/toolkit` | Skills, prompts and agents to download. Files and manifest in `toolkit/` |
 | `/admin/onboarding`, `/admin/content` | Team only. Onboarding answers; content tracker (classification, drafts, unrecorded videos) |
 
@@ -129,6 +130,9 @@ Lesson text in Markdown. Code blocks get highlighting and a copy button.
 
 Also available: `<Note>` and `<Warning>`. Course titles and day-7 outcomes are in `content/<course>/course.json`.
 
+Each day can also carry a quiz, practical work with a checklist, a GitHub update and downloadable files, and
+content can be imported from Notion. See **[docs/notion-import.md](docs/notion-import.md)** for the full lesson format and the importer.
+
 ## How the flow works
 
 1. **Apply.** Same email again updates the existing application.
@@ -136,7 +140,7 @@ Also available: `<Note>` and `<Warning>`. Course titles and day-7 outcomes are i
 3. **Pay.** The server creates a Razorpay order. Access is granted only after the Checkout signature verifies or the webhook arrives; both paths call the same idempotent fulfilment, under a lock, so no double enrolment and no 21st seat. The payer is logged in on the spot and gets a welcome email with a 7-day login link.
 4. **Onboard.** First login sends the member to `/onboarding`; answers go to `cohort.onboarding` (migration 004). Then `/learn/start`.
 5. **Email.** Every email an application triggers is logged in `application_events` as `email_sent:<kind>` or `email_failed:<kind>` (kinds: `received`, `team_alert`, `payment_link`, `rejection`, `welcome`). A failed send never blocks the flow: `sendEmail` retries 429/5xx/network errors twice with the same idempotency key, then gives up and the row appears under **Email problems** with a **Resend** button. Received, team alert and welcome use a fixed key per application, so Resend drops duplicates within 24h. Run `npm run db:migrate` (migration 005) before deploying this version.
-6. **Learn.** `/learn/*` checks for a paid enrollment and a completed onboarding on every request. Run `npm run db:migrate` before deploying this version.
+6. **Learn.** `/learn/*` checks for a paid enrollment and a completed onboarding on every request. Run `npm run db:migrate` before deploying this version (migration 006 adds the per-step progress table).
 
 ## Social card
 
