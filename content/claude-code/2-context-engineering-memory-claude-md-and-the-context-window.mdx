@@ -5,6 +5,63 @@ type: video
 order: 0
 videoId: ""
 status: draft
+quiz: [
+  {
+    "q": "What does /context do?",
+    "options": [
+      "Wipes history",
+      "Shows what is filling your context window",
+      "Compresses history",
+      "Rewinds code"
+    ],
+    "answer": 1,
+    "explain": "It shows a percentage breakdown of the window."
+  },
+  {
+    "q": "When should you prefer /compact over /clear?",
+    "options": [
+      "When switching to unrelated work",
+      "When mid-task and continuity matters",
+      "When the context is poisoned",
+      "Never"
+    ],
+    "answer": 1,
+    "explain": "A good compact summary is cheaper than re-explaining decisions after /clear."
+  },
+  {
+    "q": "Where should personal, unshared notes for one repo go?",
+    "options": [
+      "Project CLAUDE.md",
+      "CLAUDE.local.md",
+      ".claude/rules/",
+      "Auto Memory"
+    ],
+    "answer": 1,
+    "explain": "CLAUDE.local.md is personal and gitignored."
+  },
+  {
+    "q": "What is the golden rule for repeated corrections?",
+    "options": [
+      "Ignore them",
+      "Rely on Auto Memory only",
+      "If corrected twice on the same thing, write it down in the memory hierarchy",
+      "Use /clear"
+    ],
+    "answer": 2,
+    "explain": "Do not rely on Auto Memory to catch everything; say \"remember that\" for critical rules."
+  },
+  {
+    "q": "Roughly how much of Auto Memory MEMORY.md loads?",
+    "options": [
+      "All of it",
+      "The first ~200 lines",
+      "Only the last 20 lines",
+      "None"
+    ],
+    "answer": 1,
+    "explain": "Beyond ~200 lines older patterns silently stop loading, so prune it."
+  }
+]
 objectives: [
     "Explain what actually fills Claude's 200K-token context window",
     "Choose correctly between `/clear` and `/compact` in a real situation",

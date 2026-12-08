@@ -5,6 +5,63 @@ type: video
 order: 0
 videoId: ""
 status: draft
+quiz: [
+  {
+    "q": "Is a release candidate automatically production-ready?",
+    "options": [
+      "Yes",
+      "No",
+      "Only after tests pass",
+      "Only with docs"
+    ],
+    "answer": 1,
+    "explain": "A local unauthenticated API must not be published as a public multi-user service."
+  },
+  {
+    "q": "What must you do if npm audit flags an issue?",
+    "options": [
+      "Ignore it",
+      "Assess exploitability and fix options",
+      "Delete package-lock",
+      "Claim no vulnerabilities"
+    ],
+    "answer": 1,
+    "explain": "Never claim no vulnerabilities without evidence."
+  },
+  {
+    "q": "Which of these stays a human responsibility?",
+    "options": [
+      "Writing README drafts",
+      "Production actions and final release",
+      "Test suggestions",
+      "PR summaries"
+    ],
+    "answer": 1,
+    "explain": "Humans stay accountable for requirements, permissions, secrets, security acceptance and release."
+  },
+  {
+    "q": "What should an independent repo audit prompt produce?",
+    "options": [
+      "Edits to fix everything",
+      "Findings with exact files, separating observed from assumed",
+      "A rewritten architecture",
+      "Only a summary"
+    ],
+    "answer": 1,
+    "explain": "The audit prompt says do not edit and cite exact files."
+  },
+  {
+    "q": "Before deploying the demo API you need deliberate choices for...",
+    "options": [
+      "Colors and fonts",
+      "Authentication, persistent database, secrets, HTTPS, monitoring",
+      "Only HTTPS",
+      "Nothing"
+    ],
+    "answer": 1,
+    "explain": "The unauthenticated demo must not be published as is."
+  }
+]
 checklist: [
     "App runs locally from documented instructions",
     "CRUD and validation verified manually",

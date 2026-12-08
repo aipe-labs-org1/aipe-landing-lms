@@ -5,6 +5,63 @@ type: video
 order: 0
 videoId: ""
 status: draft
+quiz: [
+  {
+    "q": "What are the three repeating phases of the Claude Code loop?",
+    "options": [
+      "Plan, Build, Ship",
+      "Gather, Act, Verify",
+      "Read, Write, Commit",
+      "Prompt, Review, Merge"
+    ],
+    "answer": 1,
+    "explain": "Every action maps back to Gather, Act, Verify."
+  },
+  {
+    "q": "Which permission mode is read-only and proposes a plan for your approval?",
+    "options": [
+      "default",
+      "acceptEdits",
+      "plan",
+      "bypassPermissions"
+    ],
+    "answer": 2,
+    "explain": "Plan mode only reads and explores; nothing is written."
+  },
+  {
+    "q": "Which key combination cycles default, acceptEdits and plan modes?",
+    "options": [
+      "Ctrl+C",
+      "Shift+Tab",
+      "Esc, Esc",
+      "Tab"
+    ],
+    "answer": 1,
+    "explain": "Shift+Tab cycles the permission modes."
+  },
+  {
+    "q": "Where is --dangerously-skip-permissions (bypassPermissions) appropriate?",
+    "options": [
+      "Your everyday laptop",
+      "Any repo you trust",
+      "Isolated containers or VMs only",
+      "Production servers"
+    ],
+    "answer": 2,
+    "explain": "A malicious file could instruct Claude to run harmful commands, so keep it to isolated environments."
+  },
+  {
+    "q": "Which command runs a one-off query, prints the result and exits?",
+    "options": [
+      "claude -c",
+      "claude -r",
+      "claude -p \"query\"",
+      "claude /exit"
+    ],
+    "answer": 2,
+    "explain": "-p is the scriptable print mode."
+  }
+]
 objectives: [
     "Install Claude Code and authenticate",
     "Explain the **agentic loop** (Gather → Act → Verify) in your own words",

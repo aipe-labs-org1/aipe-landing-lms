@@ -5,6 +5,63 @@ type: video
 order: 0
 videoId: ""
 status: draft
+quiz: [
+  {
+    "q": "Which is NOT one of the five pillars?",
+    "options": [
+      "Context Engineering",
+      "Agentic Validation",
+      "Manual Code Review",
+      "Compound Engineering"
+    ],
+    "answer": 2,
+    "explain": "The pillars are context engineering, validation, tooling, codebase and compound engineering."
+  },
+  {
+    "q": "What does Compound Engineering mean?",
+    "options": [
+      "Writing larger commits",
+      "Every rule, skill and hook keeps paying off on future sessions and teammates",
+      "Using more models",
+      "Merging many branches"
+    ],
+    "answer": 1,
+    "explain": "Reusable assets accumulate value."
+  },
+  {
+    "q": "Which is the primary agentic validation signal in the codebase audit?",
+    "options": [
+      "Long README",
+      "Automated tests an agent can run and trust",
+      "Many branches",
+      "Large CLAUDE.md"
+    ],
+    "answer": 1,
+    "explain": "Tests let agents verify their own work."
+  },
+  {
+    "q": "For work spanning multiple context windows you should...",
+    "options": [
+      "Rely on conversation memory",
+      "Write a progress file and feature list",
+      "Avoid long tasks",
+      "Use bypassPermissions"
+    ],
+    "answer": 1,
+    "explain": "Progress files carry state across sessions."
+  },
+  {
+    "q": "What does an AI-ready codebase need for conventions?",
+    "options": [
+      "Tribal knowledge",
+      "Consistent, documented patterns",
+      "Many exceptions",
+      "No docs"
+    ],
+    "answer": 1,
+    "explain": "Agents pattern-match on what exists, so inconsistency compounds errors."
+  }
+]
 objectives: [
     "Name the failure modes that show up once agentic coding moves from \"me, occasionally\" to \"my team, constantly\"",
     "Explain the initializer-agent / coding-agent harness pattern for tasks longer than one context window",

@@ -5,6 +5,63 @@ type: video
 order: 0
 videoId: ""
 status: draft
+quiz: [
+  {
+    "q": "Which SKILL.md frontmatter line matters most for Claude deciding to use the skill?",
+    "options": [
+      "license",
+      "allowed-tools",
+      "description",
+      "compatibility"
+    ],
+    "answer": 2,
+    "explain": "The description is the only part Claude sees before deciding to load the rest."
+  },
+  {
+    "q": "Why are skills almost free in tokens?",
+    "options": [
+      "They are compiled",
+      "Progressive disclosure: the body loads only when the skill fires",
+      "They run offline",
+      "They are cached forever"
+    ],
+    "answer": 1,
+    "explain": "Having many skills installed costs little until one fires."
+  },
+  {
+    "q": "How do you make a skill manual-only?",
+    "options": [
+      "allowed-tools: none",
+      "disable-model-invocation: true",
+      "name: manual",
+      "Delete the description"
+    ],
+    "answer": 1,
+    "explain": "It then runs only through /skill-name."
+  },
+  {
+    "q": "Where do personal skills available in all projects live?",
+    "options": [
+      ".claude/skills/ in the repo",
+      "~/.claude/skills/<name>/",
+      "/etc/claude",
+      "node_modules"
+    ],
+    "answer": 1,
+    "explain": "Project skills go in .claude/skills/, personal ones in ~/.claude/skills/."
+  },
+  {
+    "q": "Where should long reference material for a skill go?",
+    "options": [
+      "The SKILL.md body",
+      "A references/ file read only when needed",
+      "The frontmatter",
+      "CLAUDE.md"
+    ],
+    "answer": 1,
+    "explain": "The body loads every time; reference files load only if read."
+  }
+]
 objectives: [
     "Explain the anatomy of a `SKILL.md` and why the `description` field is the most important line you'll write",
     "Understand the three-level progressive disclosure system that makes skills nearly free until used",

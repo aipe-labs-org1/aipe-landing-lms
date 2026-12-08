@@ -5,6 +5,63 @@ type: video
 order: 0
 videoId: ""
 status: draft
+quiz: [
+  {
+    "q": "Which MCP transport type is recommended?",
+    "options": [
+      "SSE",
+      "HTTP",
+      "stdio only",
+      "FTP"
+    ],
+    "answer": 1,
+    "explain": "SSE is deprecated; HTTP is recommended."
+  },
+  {
+    "q": "How often do connected MCP servers load their tool schemas?",
+    "options": [
+      "Once per project",
+      "On every message",
+      "Only when invoked",
+      "Never"
+    ],
+    "answer": 1,
+    "explain": "Unlike lazy skills, tool definitions load on every message."
+  },
+  {
+    "q": "What should you do with an MCP server you have not used in a couple of hours?",
+    "options": [
+      "Leave it connected",
+      "Disable it with /mcp disable",
+      "Reinstall it",
+      "Switch to global scope"
+    ],
+    "answer": 1,
+    "explain": "Idle servers silently tax every message."
+  },
+  {
+    "q": "Which scope is preferred for project-specific servers?",
+    "options": [
+      "Global/user scope",
+      "Project scope",
+      "Any scope",
+      "Enterprise scope"
+    ],
+    "answer": 1,
+    "explain": "Global scope taxes every project's context."
+  },
+  {
+    "q": "When is a direct curl or script better than MCP?",
+    "options": [
+      "For every task",
+      "For a one-off task",
+      "Never",
+      "When using Chrome"
+    ],
+    "answer": 1,
+    "explain": "A persistent connection is overkill for one-off fetches."
+  }
+]
 objectives: [
     "Explain what MCP is and why it's described as \"USB-C for AI\"",
     "Install an MCP server via the CLI and verify it's connected",

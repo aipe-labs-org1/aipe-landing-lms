@@ -5,6 +5,63 @@ type: video
 order: 0
 videoId: ""
 status: draft
+quiz: [
+  {
+    "q": "What is the only thing passed from parent to subagent?",
+    "options": [
+      "Full conversation history",
+      "Files already read",
+      "The prompt string the parent writes",
+      "Invoked skills"
+    ],
+    "answer": 2,
+    "explain": "A subagent starts with a fresh, isolated context."
+  },
+  {
+    "q": "Which built-in subagent is read-only, fast and runs on Haiku by default?",
+    "options": [
+      "Plan",
+      "Explore",
+      "general-purpose",
+      "Review"
+    ],
+    "answer": 1,
+    "explain": "Explore is optimized for read-only codebase search."
+  },
+  {
+    "q": "How are Agent Teams enabled?",
+    "options": [
+      "They are on by default",
+      "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1",
+      "/teams on",
+      "claude --teams"
+    ],
+    "answer": 1,
+    "explain": "They are experimental and disabled by default."
+  },
+  {
+    "q": "Roughly how much more do Agent Teams cost than a single session?",
+    "options": [
+      "The same",
+      "1.5x",
+      "3-7x",
+      "100x"
+    ],
+    "answer": 2,
+    "explain": "Each teammate has a full-size context."
+  },
+  {
+    "q": "Which hook fires when a subagent finishes?",
+    "options": [
+      "Stop",
+      "Notification",
+      "SubagentStop",
+      "StopFailure"
+    ],
+    "answer": 2,
+    "explain": "SubagentStop fires when a subagent returns control to its parent."
+  }
+]
 objectives: [
     "Explain why a subagent's isolated context is the whole point, not a limitation",
     "Create a custom subagent and know when Claude will delegate to it automatically",
