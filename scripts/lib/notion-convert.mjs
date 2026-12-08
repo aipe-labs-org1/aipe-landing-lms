@@ -30,7 +30,10 @@ function chunk(md) {
   return out;
 }
 
-const mapText = (md, fn) => chunk(md).map((c) => (c.code ? c.text : fn(c.text))).join("\n");
+// Notion escapes { } | and similar inside code blocks too. In code they are literal characters.
+const unescapeCode = (t) => t.replace(/\\([{}|\[\]<>*_#~`])/g, "$1");
+
+const mapText = (md, fn) => chunk(md).map((c) => (c.code ? unescapeCode(c.text) : fn(c.text))).join("\n");
 
 /** Notion's HTML-ish inline tags → markdown. */
 function inlineTags(t) {
@@ -194,6 +197,7 @@ export function convert(input, opts = {}) {
     `title: ${yamlStr(title)}`,
     ...(day ? [`day: ${day}`] : []),
     "type: video",
+    ...(opts.order !== undefined ? [`order: ${opts.order}`] : []),
     'videoId: ""',
     ...(meta.duration ? [`duration: ${yamlStr(meta.duration)}`] : []),
     ...(meta.summary ? [`summary: ${yamlStr(meta.summary)}`] : []),
@@ -213,7 +217,15 @@ export function convert(input, opts = {}) {
   return { mdx, assets, warnings, title, day, slug: slugify(title), counts: { objectives: objectives.length, quiz: quiz.length, checklist: checklist.length, prompts: prompts.length } };
 }
 
-/** `**Q1. text**` + `- A. option` lines, and an answer key like `Q1 **B** (why); Q2 **A** (why)`. */
+/** Strips every bold marker and turns auto-linked file names (`[AGENTS.md](http://AGENTS.md)`) into code. */
+function plain(t) {
+  return inlineTags(t).replace(/\*\*/g, "").replace(/\[([^\]\s]+\.[a-z]{2,4})\]\(https?:\/\/\1\)/gi, "`$1`").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Questions are lines like `**Q1. text**` (Notion may split the bold into pieces) followed by `- A. option`
+ * lines. The answer key is text like `Q1 **B** (why); Q2 **A** — why; …`, usually inside a toggle.
+ */
 function parseQuiz(body, toggles, warnings) {
   const keyIdx = body.search(/@@TOGGLE\d+@@/);
   const qText = keyIdx >= 0 ? body.slice(0, keyIdx) : body;
@@ -223,19 +235,31 @@ function parseQuiz(body, toggles, warnings) {
   const tail = keyToggle ? after.replace(keyToggle[0], "").trim() : "";
 
   const answers = {};
-  for (const m of keyText.matchAll(/Q(\d+)\s*\*\*([A-Z])\*\*\s*(?:\((.*?)\))?(?=;\s*Q\d|\.\s|\.\s*$|\s*$|;\s*$)/gs)) {
-    answers[Number(m[1])] = { letter: m[2], explain: m[3]?.replace(/\s+/g, " ").trim() };
+  const keyBody = keyText.replace(/^[\s\S]*?(?=Q1\b)/, "");
+  for (const part of keyBody.split(/;\s*(?=Q\d)/)) {
+    const m = part.match(/^Q(\d+)\s*\*\*([A-Z])\*\*\s*(?:[—–-]\s*|\()?([\s\S]*)$/);
+    if (!m) continue;
+    let explain = m[3].replace(/\s+/g, " ").trim();
+    explain = explain.replace(/\)?\s*$/, "").split(/\.\s+[A-Z]/)[0].replace(/[.)]+$/, "").trim();
+    answers[Number(m[1])] = { letter: m[2], explain: explain || undefined };
   }
 
   const questions = [];
-  const re = /(?:\*\*|<b>)Q(\d+)[.)]\s*(.+?)(?:\*\*|<\/b>)\s*\n((?:\s*[-*]\s*[A-Z][.)]\s.+(?:\n|$))+)/g;
-  for (const m of inlineTags(qText).matchAll(re)) {
-    const n = Number(m[1]);
-    const options = [...m[3].matchAll(/^\s*[-*]\s*([A-Z])[.)]\s+(.+)$/gm)].map((o) => ({ letter: o[1], text: o[2].trim() }));
-    const key = answers[n];
-    const idx = key ? options.findIndex((o) => o.letter === key.letter) : -1;
-    if (idx < 0) { warnings.push(`Quiz Q${n}: no answer found in the key; question skipped.`); continue; }
-    questions.push({ q: m[2].trim(), options: options.map((o) => o.text), answer: idx, ...(key.explain ? { explain: key.explain } : {}) });
+  let cur = null;
+  const flush = () => {
+    if (!cur) return;
+    const key = answers[cur.n];
+    const idx = key ? cur.options.findIndex((o) => o.letter === key.letter) : -1;
+    if (idx < 0 || cur.options.length < 2) warnings.push(`Quiz Q${cur.n}: no usable answer or options found; question skipped.`);
+    else questions.push({ q: cur.q, options: cur.options.map((o) => o.text), answer: idx, ...(key.explain ? { explain: key.explain } : {}) });
+    cur = null;
+  };
+  for (const line of qText.split("\n")) {
+    const q = line.match(/^\s*(?:<b>|\*\*)\s*Q(\d+)[.)]\s*(.*)$/);
+    if (q) { flush(); cur = { n: Number(q[1]), q: plain(q[2]), options: [] }; continue; }
+    const o = cur && line.match(/^\s*[-*]\s*([A-Z])[.)]\s+(.+)$/);
+    if (o) cur.options.push({ letter: o[1], text: plain(o[2]) });
   }
+  flush();
   return { questions, tail };
 }

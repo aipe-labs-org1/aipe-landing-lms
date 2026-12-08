@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Turns a Notion day page into an LMS lesson (#40). See docs/notion-import.md.
 //
-//   node scripts/notion-to-lesson.mjs <notion.md | -> --course claude-code --day 1 [--title "Day 1 — …"] [--dry]
+//   node scripts/notion-to-lesson.mjs <notion.md | -> --course claude-code --day 1 [--title "Day 1 — …"] [--order <n>] [--dry]
 //
 // Reads Notion markdown from a file (or stdin with "-"), writes content/<course>/<day>-<slug>.mdx and any
 // generated downloads to content/<course>/assets/. Prints warnings for anything it could not convert.
@@ -17,12 +17,13 @@ const input = args.find((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWit
 const course = flag("course");
 const day = Number(flag("day"));
 if (!course || !day) {
-  console.error("Usage: node scripts/notion-to-lesson.mjs <file|-> --course <course-folder> --day <n> [--title \"…\"] [--dry]");
+  console.error("Usage: node scripts/notion-to-lesson.mjs <file|-> --course <course-folder> --day <n> [--title \"…\"] [--order <n>] [--dry]");
   process.exit(1);
 }
 
 const src = input === "-" ? await new Promise((res) => { let d = ""; process.stdin.on("data", (c) => (d += c)); process.stdin.on("end", () => res(d)); }) : await readFile(input, "utf8");
-const out = convert(src, { day, title: flag("title") });
+const order = flag("order");
+const out = convert(src, { day, title: flag("title"), ...(order !== undefined ? { order: Number(order) } : {}) });
 
 const dir = path.join(ROOT, "content", course);
 const file = path.join(dir, `${day}-${out.slug}.mdx`);

@@ -69,3 +69,25 @@ test("a page with no quiz or practical work warns instead of failing", () => {
 });
 
 test("slugify", () => assert.equal(slugify("Skills & Agents: Day 3!"), "skills-and-agents-day-3"));
+
+test("Notion's escapes inside code blocks are removed, and fragmented bold quiz questions parse", () => {
+  const page = [
+    "## 6. Model", "", "```ts", 'export type S = "a" \\| "b";', "export interface T \\{", "  id: string;", "\\}", "```", "",
+    "## 15. Knowledge assessment — five questions", "",
+    "<b>Q1. What belongs in </b>[<b>AGENTS.md</b>](http://AGENTS.md)<b>?</b>", "",
+    "- A. Credentials", "- B. Stable engineering rules", "",
+    "<b>Q2. Does it replace IAM?</b>", "", "- A. Yes", "- B. No, it only guides agents", "",
+    '<toggle heading="h3">', "Answer key — reveal after attempting", "",
+    "<b>Answers:</b> Q1 <b>B</b> — stable guidance belongs in a file; Q2 <b>B</b> — permissions and policy are still required. Record score and retake.",
+    "</toggle>", "",
+  ].join("\n");
+  const r = convert(page, { day: 2, title: "Day 2 — X" });
+  const { data, content } = matter(r.mdx);
+  assert.ok(content.includes('export type S = "a" | "b";'));
+  assert.ok(content.includes("export interface T {") && !content.includes("\\{"));
+  assert.equal(data.quiz.length, 2);
+  assert.equal(data.quiz[0].q, "What belongs in `AGENTS.md`?");
+  assert.equal(data.quiz[0].answer, 1);
+  assert.equal(data.quiz[0].explain, "stable guidance belongs in a file");
+  assert.equal(data.quiz[1].explain, "permissions and policy are still required");
+});
