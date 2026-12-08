@@ -266,7 +266,7 @@ table.data .build { max-width: 340px; color: var(--text-muted); }
 .pill.submitted { color: var(--text); }
 .pill.accepted { color: var(--accent-hover); border-color: rgba(109, 90, 255, 0.5); }
 .pill.paid { color: var(--green); border-color: rgba(34, 197, 94, 0.5); }
-.pill.rejected, .pill.expired { color: var(--text-dim); }
+.pill.rejected, .pill.expired, .pill.refunded { color: var(--text-dim); }
 .pill.waitlist { color: var(--amber); border-color: rgba(245, 158, 11, 0.5); }
 .pill.refund_needed { color: var(--red); border-color: rgba(239, 68, 68, 0.5); }
 .overdue-tag { color: var(--amber); font-size: 12px; font-weight: 600; }

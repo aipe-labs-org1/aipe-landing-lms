@@ -86,7 +86,10 @@ All listed in `.env.example`. Set them in Vercel → Project → Settings → En
 | `RAZORPAY_WEBHOOK_SECRET` | Webhook at `<APP_URL>/api/razorpay/webhook`, events `payment.captured` and `order.paid` |
 | `BUNNY_LIBRARY_ID`, `BUNNY_TOKEN_KEY` | Signed video embeds. Turn on token authentication in the Bunny Stream library |
 | `PLACEHOLDER_VIDEO_ID` | Optional. Shown for every lesson with no `videoId` of its own (`youtube:<id>`, `loom:<id>` or a Bunny id) |
-| `SLACK_INVITE_URL` | Sent in the welcome email after payment |
+| `SLACK_INVITE_URL` | Workspace invite link, sent in the welcome email after payment |
+| `SLACK_BOT_TOKEN` | Optional. Adds paid members to `#aipelabs-community` and `#aipelabs-cohort-NN` automatically. See [docs/slack-setup.md](docs/slack-setup.md) |
+| `SLACK_SIGNING_SECRET` | Slack events at `<APP_URL>/api/slack/events` (`team_join`): adds members who join the workspace after paying |
+| `SLACK_COMMUNITY_CHANNEL`, `SLACK_TEAM_ID` | Optional. Community channel name (default `aipelabs-community`); team id for channel links in admin |
 
 ## Database
 

@@ -94,7 +94,7 @@ Payment received. Your seat in ${COHORT.name} is confirmed, starting ${startLabe
 ${loginUrl}
 Later, log in any time at the same site with this email.
 
-2. Join the cohort Slack:
+2. Join the cohort Slack${slackUrl ? ` with this email address (${a.email}), so we can add you to your cohort channel` : ""}:
 ${slackUrl ?? "We'll send your Slack invite before Day 1."}
 
 3. Before Day 1, write one sentence: what will you demo on day ${COHORT.courseDays}?
