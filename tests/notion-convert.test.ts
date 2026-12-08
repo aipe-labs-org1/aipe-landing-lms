@@ -91,3 +91,44 @@ test("Notion's escapes inside code blocks are removed, and fragmented bold quiz 
   assert.equal(data.quiz[0].explain, "stable guidance belongs in a file");
   assert.equal(data.quiz[1].explain, "permissions and policy are still required");
 });
+
+test("one-line questions with inline A) B) C) options and a numbered answer key", () => {
+  const page = [
+    "## 14. Knowledge assessment", "", "One point each; pass 4/5.", "",
+    "1. A role file registers a subagent. A) True B) False C) Only with Git.",
+    "2. Why separate review threads? A) Reduce anchoring B) Guarantee correctness C) Grant permissions.", "",
+    '<toggle heading="h3">', "Answer key and explanations — reveal after attempting", "",
+    "1. <b>B</b> — role documents are instructions, not registration.",
+    "2. <b>A</b> — separate context reduces anchoring.", "</toggle>", "",
+  ].join("\n");
+  const { data } = matter(convert(page, { day: 5, title: "Day 5 — X" }).mdx);
+  assert.equal(data.quiz.length, 2);
+  assert.deepEqual(data.quiz[0].options, ["True", "False", "Only with Git"]);
+  assert.equal(data.quiz[0].answer, 1);
+  assert.equal(data.quiz[1].answer, 0);
+  assert.equal(data.quiz[1].explain, "separate context reduces anchoring");
+});
+
+test("plain `Q1. text A. one B. two` questions with a key on separate lines", () => {
+  const page = [
+    "## 14. Knowledge assessment", "",
+    "Q1. What does a worktree isolate? A. All credentials. B. Checked-out files on a branch. C. All objects.", "",
+    "Q2. Why one SHA? A. Reproducible baseline. B. No conflicts. C. Disable review.", "",
+    '<toggle heading="h3">', "Answer key — reveal", "",
+    "Q1 <b>B</b> — worktrees share repository resources.", "",
+    "Q2 <b>A</b> — a common SHA makes review reproducible; conflicts remain possible.", "</toggle>", "",
+  ].join("\n");
+  const { data } = matter(convert(page, { day: 6, title: "Day 6 — X" }).mdx);
+  assert.equal(data.quiz.length, 2);
+  assert.deepEqual(data.quiz[0].options, ["All credentials", "Checked-out files on a branch", "All objects"]);
+  assert.equal(data.quiz[0].answer, 1);
+  assert.equal(data.quiz[1].answer, 0);
+  assert.equal(data.quiz[1].explain, "a common SHA makes review reproducible; conflicts remain possible");
+});
+
+test("only the first text block under a Prompt heading goes in the prompt pack", () => {
+  const page = "## 7. Lab\n\n### Prompt A — one\n\n```txt\nprompt one\n```\n\n```txt\nan unrelated example\n```\n\n### Prompt B — two\n\n```txt\nprompt two\n```\n";
+  const r = convert(page, { day: 3, title: "Day 3 — X" });
+  assert.equal(r.counts.prompts, 2);
+  assert.ok(!r.assets["day-3-prompts.md"].includes("unrelated example"));
+});

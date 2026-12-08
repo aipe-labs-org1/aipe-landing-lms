@@ -169,6 +169,7 @@ export function convert(input, opts = {}) {
       for (const l of c.text.split("\n")) { const m = l.match(/^#{3,4} (.+)$/); if (m) lastHeading = m[1].trim(); }
     } else if (/^\s*```(txt|text|prompt)\b/.test(c.text) && /^Prompt\b/i.test(lastHeading)) {
       prompts.push({ heading: lastHeading, code: c.text.replace(/^\s*```\w*\n?/, "").replace(/\n?\s*```\s*$/, "") });
+      lastHeading = ""; // one prompt per heading: later code blocks under it are examples, not prompts
     }
   }
   const frontAssets = [];
@@ -236,8 +237,8 @@ function parseQuiz(body, toggles, warnings) {
 
   const answers = {};
   const keyBody = keyText.replace(/^[\s\S]*?(?=Q1\b)/, "");
-  for (const part of keyBody.split(/;\s*(?=Q\d)/)) {
-    const m = part.match(/^Q(\d+)\s*\*\*([A-Z])\*\*\s*(?:[—–-]\s*|\()?([\s\S]*)$/);
+  for (const part of keyBody.split(/(?:;\s*|\n+)(?=Q\d)/)) {
+    const m = part.match(/^Q(\d+)\s*\*\*([A-Z]):?\*\*:?\s*(?:[—–-]\s*|\()?([\s\S]*)$/);
     if (!m) continue;
     let explain = m[3].replace(/\s+/g, " ").trim();
     explain = explain.replace(/\)?\s*$/, "").split(/\.\s+[A-Z]/)[0].replace(/[.)]+$/, "").trim();
@@ -261,5 +262,37 @@ function parseQuiz(body, toggles, warnings) {
     if (o) cur.options.push({ letter: o[1], text: plain(o[2]) });
   }
   flush();
+
+  // Second layout: `1. Question? A) one B) two C) three` on a single line, key lines like `1. **B** — why`.
+  if (questions.length === 0) {
+    const key2 = {};
+    for (const m of keyText.matchAll(/^\s*(\d+)\.\s*\*\*([A-Z])\*\*\s*(?:[—–-]\s*)?(.*)$/gm)) {
+      key2[Number(m[1])] = { letter: m[2], explain: m[3].replace(/\s+/g, " ").trim().replace(/\.$/, "") || undefined };
+    }
+    for (const line of qText.split("\n")) {
+      const q = line.match(/^\s*(\d+)\.\s+(.*?)\s+A\)\s+(.*)$/);
+      if (!q) continue;
+      const n = Number(q[1]);
+      const options = [...`A) ${q[3]}`.matchAll(/([A-Z])\)\s*(.*?)(?=\s+[A-Z]\)\s|$)/g)].map((o) => ({ letter: o[1], text: plain(o[2]).replace(/\.$/, "") }));
+      const key = key2[n];
+      const idx = key ? options.findIndex((o) => o.letter === key.letter) : -1;
+      if (idx < 0 || options.length < 2) { warnings.push(`Quiz Q${n}: no usable answer or options found; question skipped.`); continue; }
+      questions.push({ q: plain(q[2]), options: options.map((o) => o.text), answer: idx, ...(key.explain ? { explain: key.explain } : {}) });
+    }
+  }
+
+  // Third layout: `Q1. Question? A. one B. two C. three.` on one line (plain, no bold); key from the same `answers`.
+  if (questions.length === 0) {
+    for (const line of qText.split("\n")) {
+      const q = line.match(/^\s*Q(\d+)[.)]\s+(.*?)\s+A\.\s+(.*)$/);
+      if (!q) continue;
+      const n = Number(q[1]);
+      const options = [...`A. ${q[3]}`.matchAll(/([A-Z])\.\s+(.*?)(?=\s+[A-Z]\.\s|$)/g)].map((o) => ({ letter: o[1], text: plain(o[2]).replace(/\.$/, "") }));
+      const key = answers[n];
+      const idx = key ? options.findIndex((o) => o.letter === key.letter) : -1;
+      if (idx < 0 || options.length < 2) { warnings.push(`Quiz Q${n}: no usable answer or options found; question skipped.`); continue; }
+      questions.push({ q: plain(q[2]), options: options.map((o) => o.text), answer: idx, ...(key.explain ? { explain: key.explain } : {}) });
+    }
+  }
   return { questions, tail };
 }

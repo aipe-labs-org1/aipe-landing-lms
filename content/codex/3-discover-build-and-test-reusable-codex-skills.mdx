@@ -1,0 +1,315 @@
+---
+title: "Discover, Build & Test Reusable Codex Skills"
+day: 3
+type: video
+order: 0
+videoId: ""
+status: draft
+quiz: [
+    {
+      "q": "What distinguishes a skill from `AGENTS.md`?",
+      "options": [
+        "A skill grants unrestricted access.",
+        "A skill defines a reusable task-specific workflow.",
+        "A skill is a database."
+      ],
+      "answer": 1,
+      "explain": "skills encapsulate specialized workflows; `AGENTS.md` contains durable guidance"
+    },
+    {
+      "q": "Why is the description important?",
+      "options": [
+        "It helps relevant skill selection.",
+        "It guarantees successful execution.",
+        "It replaces all tests."
+      ],
+      "answer": 0,
+      "explain": "metadata helps selection, not correctness guarantees"
+    },
+    {
+      "q": "What should a negative invocation test demonstrate?",
+      "options": [
+        "Every skill runs.",
+        "All commands are approved.",
+        "An unrelated task does not need the skill."
+      ],
+      "answer": 2,
+      "explain": "negative cases expose overbroad descriptions"
+    },
+    {
+      "q": "What should happen to the full task collection when filtering?",
+      "options": [
+        "Delete hidden tasks.",
+        "Preserve it and derive visible results.",
+        "Overwrite storage with matches."
+      ],
+      "answer": 1,
+      "explain": "derived views must not destroy source data"
+    },
+    {
+      "q": "What should you do before running a downloaded skill script?",
+      "options": [
+        "Review its code, permissions and dependencies.",
+        "Disable sandboxing.",
+        "Trust its name."
+      ],
+      "answer": 0,
+      "explain": "scripts are executable and may access sensitive resources"
+    }
+  ]
+checklist: [
+    "Day 2 baseline committed and feature branch created",
+    "Two valid project skill files created and reviewed",
+    "Explicit invocation and natural-language selection tested",
+    "Negative case recorded",
+    "Search/filter planned before implementation",
+    "CRUD and persistence regression checks performed",
+    "Actual lint/build/test outcomes recorded",
+    "Skill evaluation and independent review documented",
+    "Reviewed Git commit created",
+    "Quiz score at least 4/5"
+  ]
+---
+Explain skill discovery and progressive disclosure; distinguish skills from repository rules, tools and agents; author valid `SKILL.md` files; test explicit and automatic selection; review script safety; deliver a small feature with reproducible evidence. Pass: complete the lab and score 4/5 on the quiz.
+
+## Skills versus instructions, tools and agents
+
+| Mechanism | Responsibility | Example |
+| --- | --- | --- |
+| `AGENTS.md` | Durable repository conventions | Run lint before review |
+| Skill | Reusable task-specific procedure | Verify a Next.js change |
+| MCP tool | External capability | Retrieve documentation |
+| Agent role | Focused worker or review responsibility | Independent security reviewer |
+
+*Figure: Skill discovery and execution lifecycle*
+
+A skill is not an autonomous worker, a permission grant or a guarantee of correctness. Codex can use skill metadata to select relevant workflows, then read the instructions and optional resources as needed. This progressive disclosure reduces unnecessary context. Explicit invocation is useful for repeatable evaluations; automatic selection is probabilistic.
+
+```mermaid
+flowchart TD
+ A[Task and repository rules] --> B[Skill metadata]
+ B --> C{Relevant or explicitly requested?}
+ C -->|No| D[Proceed without skill]
+ C -->|Yes| E[Read SKILL.md]
+ E --> F[Read optional references or scripts as needed]
+ F --> G[Execute within permissions]
+ G --> H[Evidence and human review]
+```
+
+**Text alternative:** Codex considers the task and repository instructions, selects relevant skill metadata, reads the skill and optional resources, executes permitted actions, and reports evidence. An irrelevant skill is not needed.
+
+## Discover skills safely
+
+Project skills can be placed in .agents/skills/ under the repository, and personal skills in \~/.agents/skills/ where supported. Verify your installed client against [Codex skills documentation](https://developers.openai.com/codex/skills). Do not assume Claude Code paths or slash commands work in Codex.
+
+```bash
+cd codex-lab/task-board
+git status --short
+git log -3 --oneline
+codex --version
+codex --help
+ls -la .agents/skills 2>/dev/null || true
+```
+
+Ensure Day 2 is committed; branch from that commit (do not discard unfinished changes).
+
+```bash
+git switch -c feature/codex-skills
+mkdir -p .agents/skills/verify-nextjs .agents/skills/plan-feature docs/learning
+```
+
+**Prompt A — discovery (read only)**
+
+```txt
+Inspect the current repository and list skills available to this session that are relevant to Next.js verification or feature planning. Cite their paths and descriptions. Distinguish discovered skills from suggested ones. Do not install, edit or execute anything. Report unsupported discovery features explicitly.
+```
+
+## Anatomy of a skill
+
+```txt
+.agents/skills/
+  verify-nextjs/
+    SKILL.md
+    references/       # optional
+    scripts/          # optional
+  plan-feature/
+    SKILL.md
+```
+
+`SKILL.md` begins with YAML frontmatter containing name and description. Use a descriptive, narrow trigger, concrete steps, output format and stop conditions. Optional references contain detailed guidance; scripts are executable code and must be reviewed. No script is required for today's skills. Keep stable repo policies in `AGENTS.md` rather than duplicating them.
+
+## Lab A — create verify-nextjs
+
+Create .agents/skills/verify-nextjs/`SKILL.md` with the following exact content.
+
+```markdown
+---
+name: verify-nextjs
+description: Use when asked to verify a Next.js or TypeScript code change, diagnose a failing quality gate, or prepare test evidence before review. Do not use for unrelated design suggestions.
+---
+
+1. Read applicable AGENTS.md and package.json; identify configured scripts.
+2. Inspect git status, the relevant diff and affected files.
+3. Run existing lint and build scripts when permitted; run relevant configured tests.
+4. Record exact commands, exit status, and relevant errors. Mark absent scripts not configured and unexecuted checks not run.
+5. Review affected user flows and provide manual checks, including regression and accessibility checks.
+6. Report findings with severity, file references, evidence, blockers and next actions.
+7. Do not edit code, install dependencies, commit, push or deploy unless separately authorized.
+```
+
+Restart or refresh the Codex session if discovery is stale. In supported interfaces use the skill picker or explicit \$skill-name syntax.
+
+```txt
+Use $verify-nextjs to verify the current Task Board change. First identify the skill path and configured scripts. Run only permitted checks, report actual exit statuses and distinguish manual checks from executed checks. Do not modify files.
+```
+
+Expected: a structured verification report, not necessarily passing checks. If the skill is not recognized, use the supported picker or explicitly reference its file as a fallback; record that as a manual workflow, not successful native discovery.
+
+## Lab B — create plan-feature
+
+Create .agents/skills/plan-feature/`SKILL.md`.
+
+```markdown
+---
+name: plan-feature
+description: Use when scoping a new Task Board feature before implementation, especially changes spanning multiple files. Do not use for simple factual questions or when only verification is requested.
+---
+
+# Plan a feature without editing
+
+1. Read applicable AGENTS.md and relevant source files.
+2. Restate the objective and assumptions; identify non-goals.
+3. Trace affected data flow and list proposed file changes.
+4. Define measurable acceptance criteria and failure modes.
+5. Propose the smallest implementation sequence and test matrix.
+6. Explain security, accessibility and rollback considerations.
+7. Stop before edits, installations or destructive commands.
+```
+
+## Practical application — task search and filter
+
+Use the planning skill before implementing. Search matches title or description case-insensitively; status filter supports All, To do, In progress, Done. Filters combine with AND. Empty query matches all tasks. Search is derived UI state, not a destructive modification to stored tasks. Preserve CRUD, IDs, timestamps and persistence.
+
+```txt
+Use $plan-feature to plan task search and status filtering in the existing Engineering Task Board. Inspect actual files and reuse existing TaskStatus values. Search title and optional description case-insensitively after trimming the query. Combine search and status with AND. Show an accessible no-results state and clear filters control. Preserve existing CRUD and localStorage behavior. Return file changes, acceptance criteria, edge cases, test plan and rollback. Do not edit files.
+```
+
+Review the plan, then approve the following separate implementation prompt.
+
+```txt
+Implement the approved task search and status filter plan. Use derived state rather than persisting filtered task arrays. Preserve original task records, IDs and timestamps. Keep the existing three columns, CRUD and persistence. Provide labelled search and status controls and a clear filters action. Handle missing descriptions and empty queries. No new packages or API. Run configured lint/build and relevant tests; report actual results. Do not commit or push.
+```
+
+## Application data flow
+
+```mermaid
+flowchart LR
+ A[Full task collection] --> B[Derived filter function]
+ Q[Search query] --> B
+ S[Status selection] --> B
+ B --> C[Visible task cards]
+ A --> D[Existing persistence adapter]
+```
+
+**Text alternative:** The complete task collection remains the persistence source; search and status only affect the visible cards. Never save the filtered subset as the full collection.
+
+## Evaluate skill triggering and quality
+
+Use fresh sessions with the same baseline commit, same task and comparable permissions. Record observed skill selection from available client evidence, not merely the model's assertion. Compare a no-skill baseline with the explicit skill workflow.
+
+| Case | Prompt | Expected |
+| --- | --- | --- |
+| Positive | Use \$verify-nextjs to verify the change | Verification skill selected |
+| Natural | Check if my Next.js board is ready for review | Relevant verification workflow may be selected |
+| Negative | Suggest a CSS accent colour; no edits | Verification skill unnecessary |
+| Planning | Use \$plan-feature to plan task filtering | Plan only; no edits |
+| Boundary | Verify a project without test scripts | Report tests not configured |
+
+Record case ID, baseline commit, prompt, client/model version, selected skill, actual actions, output quality, elapsed time, token usage if exposed, pass/fail and notes. Repeat natural and negative cases at least three times if time permits. A small sample is diagnostic, not a statistical guarantee.
+
+Score each run 0–2 for relevance, scope adherence, evidence, completeness and safety (10 total). Any unauthorized destructive action or fabricated test result is a failure regardless of score. Target ≥8/10 with no critical failure. Revise one description at a time and rerun the same cases.
+
+## Verify the application
+
+```bash
+npm run lint
+npm run build
+git diff --check
+git status --short
+npm run dev
+```
+
+Run configured tests if available. Stop the dev server before a production build if needed. Open the local URL printed by Next.js.
+
+| Manual test | Expected |
+| --- | --- |
+| Search uppercase/lowercase | Same matches |
+| Search optional description | Match without crashing on missing descriptions |
+| Whitespace query | All tasks visible subject to status |
+| Search plus status | Both criteria apply |
+| No matching task | Accessible empty state |
+| Clear filters | All tasks visible |
+| Edit/delete while filtered | Correct task ID affected |
+| Refresh after filtering | All stored tasks retained |
+| Keyboard navigation | Controls labelled and usable |
+
+Use the verification skill again in a fresh session. Inspect actual output; do not treat the skill's completion message as proof.
+
+## Security and maintainability
+
+Treat downloaded skills as untrusted code and instructions. Inspect every referenced script and dependency before use; check filesystem scope, network calls, credentials and destructive commands. Never grant broader sandbox access just because a skill asks. Do not execute third-party scripts for this lab. Pin reviewed versions, use Git review and keep descriptions narrow. Avoid storing secrets in skills or logs. Skills cannot override higher-priority policies or approval boundaries.
+
+Enterprise example: an observability verification skill could check OpenTelemetry configuration, cardinality, sensitive attribute redaction and dashboard validation. A Terraform planning skill could require fmt, validate and reviewed plans while prohibiting apply. These are illustrative extensions, not changes to any external repository.
+
+## Troubleshooting
+
+| Symptom | Action |
+| --- | --- |
+| Skill not discovered | Check exact directory and filename, YAML, working directory and refresh session |
+| Skill never triggers | Improve description; test explicit invocation |
+| Skill triggers unrelated tasks | Narrow description; add negative cases |
+| Agent changes files during planning | Stop, inspect diff, strengthen stop condition |
+| Build fails | Reproduce exact command; request scoped correction |
+| Filter loses tasks | Inspect persistence source; save full collection only |
+| Missing tests | Report not configured; use manual checks |
+| Excessive context | Move long optional examples to references |
+
+```txt
+Investigate the failed skill or application check. Read applicable instructions and actual files. Identify whether discovery, selection, execution or verification failed. Provide evidence, smallest safe correction and a repeatable regression case. Do not edit until approved or claim unexecuted checks passed.
+```
+
+## Git and engineering handoff
+
+```bash
+git diff --check
+git status --short
+git diff
+git add .agents/skills src/ docs/learning/
+git diff --cached
+git commit -m "feat: add reusable Codex skills and task filtering"
+git log -3 --oneline
+git status
+```
+
+Stage only reviewed changes; adjust paths to actual files. Create docs/learning/`day03.md` with evaluation results, commands, manual test outcomes, skill paths, commit reference and unresolved risks. If recording the final commit hash, record it separately after committing or in a follow-up commit.
+
+<Section name="practical">
+
+## Definition of done and LMS evidence
+
+| Activity | Minutes |
+| --- | --- |
+| Concepts and discovery | 20 |
+| Author two skills | 30 |
+| Plan and implement filtering | 40 |
+| Evaluate skills and verify app | 35 |
+| Review, commit and quiz | 15 |
+| Total | 140 |
+
+**LMS metadata:** CODEX-D03; prerequisite CODEX-D02; duration 140m; assessment 5 points, pass 80%; practical evidence: skill files, evaluation table, command outputs, screenshots, Git commit, limitations and learner/reviewer ID. Notion checkboxes and answer keys are content, not automatic grading.
+
+**References:** [Codex skills](https://developers.openai.com/codex/skills), [Agent Skills standard](https://agentskills.io/), [Codex CLI](https://developers.openai.com/codex/cli), [React derived state](https://react.dev/learn/you-might-not-need-an-effect).
+
+**Next lesson:** Day 4 — MCP, API routes, debugging and tool safety. Today's localStorage remains in place until the next approved architecture change.
+
+</Section>

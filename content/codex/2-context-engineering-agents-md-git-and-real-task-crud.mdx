@@ -1,0 +1,554 @@
+---
+title: "Context Engineering, AGENTS.md, Git & Real Task CRUD"
+day: 2
+type: video
+order: 0
+videoId: ""
+duration: "140 min"
+summary: "Context Engineering, `AGENTS.md`, Git and Real Task CRUD."
+status: draft
+objectives: [
+    "Explain the distinction between prompt engineering and context engineering.",
+    "Create and validate project-level `AGENTS.md` guidance.",
+    "Explain how directory-specific agent instructions refine broader guidance.",
+    "Engineer scoped prompts with measurable acceptance criteria.",
+    "Build TypeScript task CRUD with browser persistence and runtime validation.",
+    "Explain client/server boundaries and prevent localStorage hydration errors.",
+    "Create a feature branch, review code changes and prepare a handoff."
+  ]
+quiz: [
+    {
+      "q": "What belongs in `AGENTS.md`?",
+      "options": [
+        "Production credentials",
+        "Stable engineering rules and conventions",
+        "Entire conversation history"
+      ],
+      "answer": 1,
+      "explain": "stable guidance belongs in an instructions file"
+    },
+    {
+      "q": "Why separate task validation from React components?",
+      "options": [
+        "To reuse domain rules in APIs and tests",
+        "To create more files",
+        "To eliminate validation needs"
+      ],
+      "answer": 0,
+      "explain": "reusable business rules are independently testable"
+    },
+    {
+      "q": "Why can localStorage cause hydration issues?",
+      "options": [
+        "It requires a database",
+        "It only supports numbers",
+        "It is a browser API unavailable during server rendering"
+      ],
+      "answer": 2,
+      "explain": "browser storage isn't present in server execution"
+    },
+    {
+      "q": "Does `AGENTS.md` replace technical security controls?",
+      "options": [
+        "Yes, it replaces IAM",
+        "No, it guides agents but does not enforce security boundaries",
+        "Yes, it replaces CI policy"
+      ],
+      "answer": 1,
+      "explain": "permissions, policy and review are still required"
+    },
+    {
+      "q": "What should an engineer do when an agent session becomes cluttered with irrelevant context?",
+      "options": [
+        "Start a focused new session with essential context",
+        "Keep pasting the whole repository",
+        "Disable all project rules"
+      ],
+      "answer": 0,
+      "explain": "focused context improves reliability"
+    }
+  ]
+checklist: [
+    "Day 1 baseline application available",
+    "New feature branch created",
+    "`AGENTS.md` written, reviewed and discovered by Codex",
+    "Domain model and validation implemented",
+    "Add/edit/delete/status change work",
+    "Persistence verified after browser refresh",
+    "Malformed/unavailable storage behavior checked",
+    "Browser accessibility and responsive checks performed",
+    "Actual lint/build results captured",
+    "Independent review completed",
+    "Commit created and handoff documented"
+  ]
+assets: [
+    {
+      "title": "Prompt pack",
+      "file": "day-2-prompts.md",
+      "kind": "prompt",
+      "description": "5 prompts from today's lesson"
+    }
+  ]
+---
+At the end of this module, the learner can:
+
+**Pass criteria:** Task CRUD persists across refresh, malformed data does not silently destroy existing data, lint/build results are documented, a feature commit is reviewed, and the learner answers ≥4/5 knowledge questions.
+
+## Context engineering: what and why
+
+*Figure: Context engineering flow from requirements to verification*
+
+Prompt engineering focuses on one request. Context engineering supplies the correct task, files, repository rules, external tools and verification criteria to an engineering agent.
+
+| Dimension | Prompt engineering | Context engineering |
+| --- | --- | --- |
+| Unit | Individual request | Entire working task environment |
+| Knowledge | User-supplied words | Relevant files, tool evidence, specifications |
+| Durability | Typically session-specific | Can be versioned as repo instructions |
+| Goal | Better immediate response | Repeatable engineering behavior |
+| Example | “Fix this task form” | Fix it within project conventions and validated tests |
+
+```mermaid
+flowchart TD
+ R[Current requirements] --> C[Relevant context]
+ A[AGENTS.md engineering rules] --> C
+ F[Actual repository files] --> C
+ T[Tool outputs and tests] --> C
+ C --> P[Plan + acceptance criteria]
+ P --> I[Small change]
+ I --> V[Lint + build + manual verification]
+ V --> H[Human reviews and commits]
+```
+
+**Accessibility alternative:** Current requirements, project rules, relevant files and reliable tool outputs form the context. Codex uses that context to plan, change, verify and return evidence for human review.
+
+## `AGENTS.md` — durable repository instructions
+
+`AGENTS.md` is a Markdown instructions document used by compatible coding agents. It can capture scope, architecture, coding style, security constraints, quality gates and Git workflow.
+
+**Codex and Claude Code analogy:** Codex uses `AGENTS.md`; Claude Code commonly uses `CLAUDE.md`. Both can use skills and MCP, but their exact discovery/configuration mechanisms differ. Do not assume a Claude-specific command exists in Codex.
+
+### Instruction layers
+
+```txt
+~/.codex/AGENTS.md                 # Personal guidance, when configured/supported
+task-board/AGENTS.md               # Project guidance
+task-board/src/app/api/AGENTS.md   # Specialized rules for a subtree
+Codex task prompt                  # Current work scope
+```
+
+When multiple instructions apply, inspect the installed Codex documentation on discovery, overrides and precedence. Guidance is **not** an enforcement boundary: IAM, CI, approval controls and human review remain necessary.
+
+**Discussion:** What belongs in `AGENTS.md`? Stable engineering standards and commands. What does not? Secrets, huge historical chat logs, or one-off feature requirements.
+
+## Prepare the repo and create a branch
+
+From the Day 1 checkout:
+
+```bash
+cd codex-lab/task-board
+git status
+git branch --show-current
+git log -3 --oneline
+code .
+```
+
+Review/commit unfinished work before branching. Then:
+
+```bash
+git switch -c feature/task-crud
+cat package.json
+find src -maxdepth 3 -type f
+```
+
+**Checkpoint 4A:** Confirm the branch and capture the status output. Do not assume the default branch is named `main`.
+
+### Prompt A — inspect without edits
+
+```txt
+Act as a senior software architect. Inspect this Engineering Task Board.
+Identify component boundaries, current state, TypeScript types, package
+scripts, client/server boundaries, dependencies and risks.
+Recommend the smallest change supporting task CRUD and browser persistence.
+Cite actual filenames; distinguish facts from assumptions.
+Do not modify files.
+```
+
+## Create `AGENTS.md` at the project root
+
+Create `AGENTS.md`:
+
+```markdown
+
+## Scope
+Next.js App Router, TypeScript and a small client-side task board.
+No external API, auth, payments or database without explicit approval.
+
+## Architecture
+Separate task types and validation from UI.
+Keep interactive state inside client components.
+Prefer readable, reusable components and minimal dependencies.
+
+## Working agreement
+Inspect relevant files; propose a plan before multi-file changes.
+List intended files and acceptance criteria.
+Avoid changes outside the requested feature.
+Never claim unexecuted checks passed.
+
+## Quality gates
+Run npm run lint and npm run build.
+Run existing relevant tests if configured.
+Record actual results, risks and limitations.
+
+## Security and safety
+No secrets in code or prompts.
+Validate untrusted input and persisted data.
+Never run destructive shell commands without approval.
+Do not push, deploy or change infrastructure automatically.
+
+## Git
+Review all diffs; stage only intended files; use descriptive commits.
+```
+
+**Verify discovery:** Start a fresh Codex session from the project root and ask:
+
+```txt
+Which AGENTS.md instructions apply to this working directory?
+Summarize architecture rules, security restrictions, quality gates
+and Git requirements. Cite the instruction file paths.
+Do not modify anything.
+```
+
+Check the response against the files. If rules are not detected, inspect the working directory and documentation rather than guessing.
+
+## Design the Task Board domain and architecture
+
+*Figure: Engineering Task Board architecture diagram*
+
+Today the static board becomes interactive.
+
+**Functional requirements:** create, view, edit, delete; status transitions To Do → In Progress → Done; browser persistence; sensible empty/error states.
+
+**Nonfunctional requirements:** accessible controls, runtime validation, bounded input, immutable React updates, minimal dependencies, graceful failure when storage is malformed/unavailable.
+
+```mermaid
+flowchart TD
+ P[Next.js page] --> B[TaskBoard client component]
+ B --> F[TaskForm: create/edit]
+ B --> C[TaskColumn]
+ C --> K[TaskCard]
+ B --> D[Task domain: types + validation]
+ D --> S[Browser storage adapter]
+ S --> L[localStorage]
+```
+
+**Text alternative:** Next.js page displays the TaskBoard client component. It owns state and renders the form and task columns/cards. A separate domain module defines types/validation. A storage adapter loads and saves to localStorage.
+
+Proposed repository (adapt rather than restructure blindly):
+
+```txt
+task-board/
+├── AGENTS.md
+├── src/
+│   ├── app/
+│   │   └── page.tsx
+│   ├── components/
+│   │   ├── TaskBoard.tsx
+│   │   ├── TaskForm.tsx
+│   │   ├── TaskColumn.tsx
+│   │   └── TaskCard.tsx
+│   ├── domain/
+│   │   ├── task.ts
+│   │   └── task-validation.ts
+│   └── lib/
+│       └── task-storage.ts
+└── package.json
+```
+
+Domain model:
+
+```ts
+export type TaskStatus = "todo" | "doing" | "done";
+
+export interface Task {
+  id: string;
+  title: string;
+  description?: string;
+  status: TaskStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+```
+
+Use unique identifiers and ISO timestamps. Reject whitespace-only titles; enforce max title 120 characters and description 1000 characters. These numeric limits are a **course convention**, not a Codex or Next.js platform rule.
+
+## Prompt laboratory — plan, domain, UI and review
+
+### Prompt B — plan implementation first
+
+```txt
+Read AGENTS.md and inspect the current application.
+Plan Task CRUD with create/edit/delete, status changes and browser persistence.
+
+Rules:
+- Shared Task type and validation independent of React.
+- Reject blank titles, titles >120 characters and descriptions >1000.
+- Validate persisted data at runtime.
+- Handle malformed storage without silently overwriting it.
+- Avoid server/client hydration mismatches.
+- Responsive accessible UI.
+- No external database, API, authentication or extra dependencies.
+
+Return: file-by-file plan, data flow, failure paths, acceptance criteria,
+tests and migration trade-offs. Do not edit until I approve.
+```
+
+### Prompt C — domain and storage only
+
+```txt
+Implement only the approved task types, validation and localStorage adapter.
+Use stable IDs, ISO timestamps, trimmed titles, bounded descriptions,
+allowed status values and a versioned storage key.
+Return a safe error when storage is malformed or unavailable.
+Do not overwrite corrupt stored data silently.
+Keep code independent of React. Do not modify UI files.
+Run applicable quality checks and report actual results.
+```
+
+### Prompt D — build the UI
+
+```txt
+Implement Task CRUD UI using the existing domain/storage modules.
+Provide add, edit, delete with confirmation, and status changes.
+Render three columns and empty-state messages. Support keyboard navigation,
+visible validation errors, responsive layout and loading/error states.
+
+Initialize from localStorage only on the client.
+Do not overwrite existing stored tasks before initialization completes.
+Handle persistence failures visibly.
+Preserve IDs and createdAt on edits.
+Reuse existing components; avoid extra packages.
+Run lint and build. Report changed files and exact outcomes.
+Do not commit or push.
+```
+
+### Prompt E — independent code review
+
+Start a separate Codex session:
+
+```txt
+Act as an independent senior React and TypeScript reviewer.
+Review uncommitted changes without editing.
+Look for hydration bugs, initialization races, lost stored tasks,
+duplicate IDs, missing runtime validation, unsafe mutation,
+accessibility failures and unnecessary complexity.
+Report severity, affected file/line, evidence, reproduction and fix.
+Separate confirmed failures from untested risks.
+Do not invent test results.
+```
+
+**Mentor guidance:** A reviewer with no code change permission should still be able to identify concrete risks. Reject generic praise or unsupported claims.
+
+## localStorage data flow and browser persistence
+
+*Figure: Task storage and hydration lifecycle diagram*
+
+```mermaid
+flowchart TD
+ S[App starts] --> R[Read versioned localStorage key on client]
+ R --> V{Data valid?}
+ V -->|Yes| I[Initialize React state]
+ V -->|Missing| E[Initialize intentional empty state]
+ V -->|Corrupt| X[Show error; preserve original data]
+ I --> U[User adds / edits / moves / deletes]
+ E --> U
+ U --> W[Validate then save updated state]
+ W --> Q[Browser refresh loads saved tasks]
+```
+
+**Key risk:** If initial state is an empty array and a save effect runs before the stored tasks are read, existing tasks may be overwritten. Track initialization explicitly and test refresh. Browser localStorage is scoped to that browser origin. It does **not** provide multiuser sync, cross-device sync or secure sensitive storage.
+
+| Property | localStorage | Database |
+| --- | --- | --- |
+| Location | Browser | Server/service |
+| Setup | Minimal | Infrastructure required |
+| Persistence | Local browser | Depends on database/ops |
+| Multiuser | No | Possible |
+| Secure sensitive records | Inappropriate by default | Requires controls |
+| Day 2 | Yes | Day 4 discusses the backend path |
+
+**Exercise:** Open browser developer tools → Application/Storage → Local Storage. Inspect the app's actual versioned key. Example (adapt to the implemented key):
+
+```javascript
+localStorage.getItem("engineering-task-board:v1");
+```
+
+Never overwrite real data to test corruption. Back up the value and use disposable test data.
+
+## Manual and automated validation
+
+```bash
+npm run lint
+npm run build
+git diff --check
+git diff --stat
+git status --short
+git diff
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). If a test script isn't configured, mark it “not configured”. Never claim passing tests solely from seeing code.
+
+| Scenario | Expected result |
+| --- | --- |
+| Add valid task | Appears in To Do |
+| Add blank title | Rejected with accessible feedback |
+| Whitespace-only title | Rejected |
+| Title >120 characters | Rejected or prevented explicitly |
+| Edit title | Existing task updated; ID preserved |
+| Change status | Task moves to target column |
+| Delete | Task removed after confirmation |
+| Refresh | Previously saved tasks remain |
+| Invalid stored JSON | Graceful error; original value preserved |
+| Storage disabled | Visible persistence warning |
+| Mobile width | Usable layout |
+| Keyboard-only navigation | All controls operable and focused |
+
+**Debug prompt:**
+
+```txt
+Read AGENTS.md. Reproduce the failure using actual files and logs.
+Trace the state and persistence data flow; identify the root cause.
+Propose the smallest safe fix, list possible regressions,
+implement only after approval and rerun the failing check.
+Do not suppress errors or modify unrelated files.
+```
+
+## Review, commit and handoff
+
+```bash
+git branch --show-current
+git status
+git diff --check
+git diff
+git add AGENTS.md src/
+git diff --cached
+git commit -m "feat: implement task CRUD and local persistence"
+git log -3 --oneline
+git status
+```
+
+Stage other intentionally edited files separately (e.g. README). Inspect staged changes before committing.
+
+### Engineering handoff prompt
+
+```txt
+Prepare a Day 2 engineering handoff:
+- Implemented features and exact changed files
+- Architecture decisions and persistence trade-offs
+- Commands actually run and results
+- Manual scenarios executed, passing/failing/blocked
+- Security issues and known limitations
+- Git commit reference and next engineering steps
+
+Do not claim checks were performed without evidence.
+```
+
+## Context-window economics and engineering efficiency
+
+Context has finite capacity. Requirements, history, file contents and tool output compete for available space. A model may compact, omit or selectively retrieve content depending on configuration.
+
+### Illustrative context budget
+
+| Category | Example tokens |
+| --- | --- |
+| Conversation history | 20,000 |
+| Repository snippets | 35,000 |
+| Tool outputs | 10,000 |
+| Other task instructions | 5,000 |
+| **Total** | **70,000** |
+
+Example calculation: for a **hypothetical** 128,000-token capacity, 70,000 consumed leaves 58,000 (54.7% used). This is **not** a statement about the active Codex model's actual capacity.
+
+**Exercise:** Recalculate percentages for 128K, 256K and 400K hypothetical limits. Ask how context quality changes if all repository files are added indiscriminately.
+
+| Inefficient | More reliable |
+| --- | --- |
+| Dump the whole repo on every turn | Inspect relevant modules |
+| Paste every previous conversation | Supply current decision summary |
+| Repeat rules in each prompt | Version them in `AGENTS.md` |
+| Ask “make it production ready” | Specify measurable criteria |
+| Rely on an unchecked “done” | Gather actual test evidence |
+
+## Enterprise extension — GlobalSRE example
+
+The following is a **proposed learning example**, not a change to an actual repository.
+
+```txt
+globalsre/
+├── AGENTS.md                   # Shared conventions
+├── infrastructure/
+│   ├── AGENTS.md               # Terraform and cloud approvals
+│   ├── terraform/
+│   └── kubernetes/
+├── observability/
+│   ├── AGENTS.md               # OTel and telemetry conventions
+│   ├── opentelemetry/
+│   └── grafana/
+└── applications/
+    └── AGENTS.md               # API / application standards
+```
+
+Example infrastructure guidance:
+
+```markdown
+# Infrastructure Engineering Instructions
+
+- Prefer reusable Terraform modules and explicit version constraints.
+- Run terraform fmt -check and terraform validate where configured.
+- Review Terraform plans before apply.
+- Do not execute terraform apply or change production without explicit approval.
+- Minimize IAM privileges; do not expose secrets in logs.
+- Document expected cost impact and rollback options.
+```
+
+**Question:** Why is this valuable? It reduces repetitive onboarding, but real prevention of unsafe production changes still requires CI policy, IAM, approvals and isolated environments.
+
+## Troubleshooting and common failure modes
+
+| Symptom | Likely cause | Response |
+| --- | --- | --- |
+| Tasks vanish on refresh | Save-before-load race | Separate initialization from persistence |
+| Hydration warning | Browser-only state used while rendering server output | Access browser API in client lifecycle |
+| Duplicate IDs | Nonunique ID generator or double submission | Validate creation path |
+| Incorrect status | Missing runtime validation | Validate allowed enum values |
+| UI doesn't refresh | State mutation | Use immutable updates |
+| `AGENTS.md` not reflected | Wrong working directory/discovery | Verify paths and fresh session |
+| Unrelated changes | Too-broad instruction | Narrow prompt and inspect diff |
+| Build broken | Type error or incompatible dependency | Reproduce exact failure |
+
+## Study plan, handoff and next module
+
+| Activity | Minutes |
+| --- | --- |
+| Context engineering concepts | 20 |
+| `AGENTS.md` and repository setup | 20 |
+| Architecture and implementation | 45 |
+| Persistence and validation | 25 |
+| Independent review and Git | 20 |
+| Assessment | 10 |
+| **Total** | **140** |
+
+**Definition of done:** Functional locally persisted Task Board; validated instructions file; documented quality checks; reviewed commit; handoff record.
+
+**Day 3:** Skills discovery, `SKILL.md` authoring, explicit/automatic invocation and skill evaluation; create `verify-nextjs` and `plan-feature`.
+
+**References:** [Codex AGENTS.md](https://developers.openai.com/codex/guides/agents-md) · [AGENTS.md standard](https://agents.md/) · [React state](https://react.dev/learn/managing-state) · [Next.js client/server components](https://nextjs.org/docs/app/getting-started/server-and-client-components) · [MDN localStorage](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage) · [Git](https://git-scm.com/book/en/v2/Git-Branching-Branches-in-a-Nutshell)
+
+<Section name="practical">
+
+## Learner checklist and assessment evidence
+
+**Evidence record:** Day/learner ID, branch and commit, screenshot(s), lint/build output, selected test cases, defects and risk acceptance, completion date, reviewer. No synthetic pass statements.
+
+</Section>

@@ -1,0 +1,282 @@
+---
+title: "Subagents & Agent Teams: Delegation Patterns"
+day: 5
+type: video
+order: 0
+videoId: ""
+status: draft
+objectives: [
+    "Explain why a subagent's isolated context is the whole point, not a limitation",
+    "Create a custom subagent and know when Claude will delegate to it automatically",
+    "Choose correctly between subagents and Agent Teams for a given task",
+    "Wire up `Stop` / `SubagentStop` hooks for notifications and automated gating",
+    "Decompose a real task into a working subagent hierarchy"
+  ]
+checklist: [
+    "Can explain why a subagent's isolated context is a *feature*, not a limitation",
+    "Created at least one custom subagent via `/agents` or by hand",
+    "Know the concrete cost/benefit tradeoff between subagents and Agent Teams (not just \"teams are more powerful\")",
+    "Wired up at least one hook (`SubagentStop` or `Notification`)",
+    "Delegated a real task to 2+ subagents and verified the main agent only received their final reports"
+  ]
+---
+By the end of today you will be able to:
+
+---
+
+## Subagents — Centralized Delegation, Isolated Context
+
+A **subagent** is a specialized worker Claude spawns to handle part of a task. The defining property: **it starts with a fresh, isolated context window** — it does not see your conversation history, the files you've already read, or the skills you've already invoked. The *only* thing that passes from parent to subagent is the prompt string the parent writes when it delegates.
+
+```mermaid
+flowchart TB
+    MAIN[Main Agent\nyour conversation,\nfull history] -->|delegates via\nAgent tool prompt| SUB1[Subagent: Explore\nfresh context\nread-only, fast/cheap]
+    MAIN -->|delegates| SUB2[Subagent: Plan\nfresh context\ngathers before proposing]
+    MAIN -->|delegates| SUB3[Subagent: custom\ne.g. security-reviewer\nfresh context]
+    SUB1 -->|final message only| MAIN
+    SUB2 -->|final message only| MAIN
+    SUB3 -->|final message only| MAIN
+
+    style MAIN fill:#FFE8B3
+    style SUB1 fill:#C9E7FF
+    style SUB2 fill:#D6F5D6
+    style SUB3 fill:#E3D9F7
+```
+
+**Why this matters:** the main agent's context stays clean no matter how much exploring a subagent does internally. A subagent that reads 40 files searching for one answer only returns its *final answer* to the parent — not the 40 files' worth of noise. This is the single biggest lever for keeping long sessions token-efficient (ties directly back to Day 2).
+
+> 💡 **For non-technical readers:** think of the main agent as a project lead who assigns a research question to a specialist. The specialist might dig through a mountain of documents, but they report back with a one-paragraph summary — the lead never has to wade through the mountain themselves.
+
+### Built-in subagents (you already have these)
+
+| Name | Purpose | Model |
+| --- | --- | --- |
+| **Explore** | Read-only codebase search/understanding, optimized for speed | Runs on Haiku by default |
+| **Plan** | Gathers context before proposing a plan (this is what powers `plan` mode from Day 1) | — |
+| **general-purpose** | Both exploration and modification, for tasks that don't fit a specialist | Inherits session model |
+
+You rarely invoke these directly — Claude routes to them automatically.
+
+---
+
+## Creating a Custom Subagent
+
+**When to bother:** if the same *kind* of subagent request keeps coming up (a security reviewer, a test writer, a docs proofreader), define it once so Claude delegates to it automatically — no re-prompting required.
+
+### Fastest path
+
+```txt
+/agents
+```
+
+Walks you through setup interactively and can generate a first draft from a plain description.
+
+### Or write it by hand
+
+`.claude/agents/security-reviewer.md` (project-level, shared with your team) or `~/.claude/agents/security-reviewer.md` (personal, all projects):
+
+```yaml
+---
+name: security-reviewer
+description: Reviews code changes for security vulnerabilities, injection 
+  risks, auth issues, and sensitive data exposure. Use PROACTIVELY before 
+  commits touching auth, payments, or user data.
+tools: Read, Grep, Glob
+model: sonnet
+---
+
+You are a security-focused code reviewer. For every change you're shown:
+1. Check for injection risks (SQL, command, template)
+2. Check auth/authorization logic for bypass conditions
+3. Check for sensitive data (keys, PII) accidentally logged or exposed
+4. Report findings as a severity-ranked list, not prose
+```
+
+| Field | Notes |
+| --- | --- |
+| `name` | Unique identifier; if two files anywhere in `.claude/agents/` declare the same name, only one loads — keep names unique |
+| `description` | Include "PROACTIVELY" or "MUST BE USED" if you want Claude to auto-invoke it without being asked |
+| `tools` | Allowlist (e.g. `Read, Grep, Glob`). Omit to inherit all tools — but scoping down is how you keep a subagent safe and fast |
+| `model` | `sonnet`, `opus`, `haiku`, or `inherit` (default). Cheap, narrow tasks → use `haiku` |
+| `skills` | Skill names to preload directly into this subagent's context at startup |
+
+> ⚠️ Agent files load **at session start only**. If you create a new one mid-session, restart to pick it up.
+
+---
+
+## Subagents vs. Agent Teams — the Real Decision
+
+Both let you parallelize work, but they are fundamentally different in architecture and cost.
+
+```mermaid
+flowchart TB
+    subgraph SA["Subagents — hierarchy, cheap, default"]
+    direction TB
+        M1[Main Agent] -->|Task tool| E[Explore]
+        M1 -->|Task tool| P[Plan]
+        M1 -->|Task tool| W[Worker]
+        E -.report only.-> M1
+        P -.report only.-> M1
+        W -.report only.-> M1
+    end
+    subgraph AT["Agent Teams — peer-to-peer, experimental, expensive"]
+    direction TB
+        TL[Team Lead] --- TA[Teammate A\nown 1M-token context]
+        TL --- TB2[Teammate B\nown 1M-token context]
+        TA <-->|mailbox\nmessaging| TB2
+        TL --- TASK[(Shared Task List\nclaim / in-progress / done)]
+        TA --- TASK
+        TB2 --- TASK
+    end
+
+    style SA fill:#D6F5D6
+    style AT fill:#FCE4D6
+```
+
+|  | **Subagents** | **Agent Teams** |
+| --- | --- | --- |
+| Status | Stable, default, zero setup | **Experimental**, disabled by default |
+| Enable with | Nothing — built in | `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` |
+| Communication | Report to parent only (fire-and-forget) | Direct peer-to-peer messaging via mailbox |
+| Coordination | Main agent orchestrates everything | Shared task list — teammates self-claim work |
+| Context per worker | Fresh, isolated | Fresh, isolated, **full-size** (each up to 1M tokens) |
+| Relative cost | Low | **3–7× more tokens** than a single session |
+| Isolation mechanism | In-process delegation | Git worktrees per teammate (Day 6 preview) |
+| Best for | Sequential exploration, quick lookups, single-file focus | True parallel independent work streams: multi-file refactors, cross-layer builds |
+
+**The decision, in one line:** start with subagents for basically everything. Reach for Agent Teams only when the work is genuinely parallelizable across independent files/layers **and** you've decided the 3–7× cost is worth the wall-clock time saved.
+
+---
+
+## Hook Lifecycle for Delegation
+
+Hooks are shell commands (or HTTP/LLM-prompt hooks) that fire automatically at specific points in Claude Code's lifecycle. For subagent workflows, four matter most:
+
+```mermaid
+flowchart LR
+    N[Notification\nfires when Claude Code\nsends any notification] 
+    S[Stop\nfires when the MAIN\nagent finishes a turn]
+    SS[SubagentStop\nfires when a SUBAGENT\nfinishes and returns\nto its parent]
+    SF[StopFailure\nfires if the turn ends\ndue to an API error]
+
+    style N fill:#FFE8B3
+    style S fill:#C9E7FF
+    style SS fill:#D6F5D6
+    style SF fill:#FCE4D6
+```
+
+| Hook | Fires when | Typical use |
+| --- | --- | --- |
+| `Notification` | Claude Code sends any system notification (waiting for input, long task done) | Route to Slack/Discord/desktop notification |
+| `Stop` | The main agent finishes responding | Force continuation (exit code 2) if work looks incomplete, or log completion |
+| `SubagentStop` | A subagent finishes and returns control to its parent | Log what each subagent did; notify when a long-running specialist finishes |
+| `StopFailure` | The turn ends because of an API error, not normal completion | Alerting/retry logic |
+
+Configured in `.claude/settings.json` (shared) or `.claude/settings.local.json` (personal), or scoped directly inside a subagent's own frontmatter so the hook only runs during that subagent's lifetime.
+
+**Minimal example** — desktop notification when any subagent finishes:
+
+```json
+{
+  "hooks": {
+    "SubagentStop": [
+      {
+        "hooks": [{ "type": "command", "command": "osascript -e 'display notification \"Subagent finished\" with title \"Claude Code\"'" }]
+      }
+    ]
+  }
+}
+```
+
+---
+
+## Skills & Agents — Day 5 Status
+
+**Agent built today:** a custom subagent (e.g. `security-reviewer` or `perf-reviewer`) for a repeatable specialist task in your own project, plus a `SubagentStop` notification hook. If your Day 3 skill (`/triage-logs`) or Day 4 MCP workflow could benefit from being run by a dedicated subagent instead of the main thread, that's a natural next refinement.
+
+---
+
+## Token Efficiency — Day 5 Notes
+
+- **Subagents are the cleanest token-efficiency lever you have.** A subagent's internal exploration — however many files it reads — never touches your main context. Use them specifically to keep the main session lean, not just for "delegation" in the abstract.
+- **Scope ****`tools`**** tightly.** A subagent with unrestricted tool access will sometimes explore more broadly (and expensively) than necessary; a narrow allowlist keeps it focused and cheap.
+- **Use ****`haiku`**** for narrow, well-defined subagent tasks.** The built-in Explore agent already does this — follow its lead for your own specialist agents when the task doesn't need Opus/Sonnet-level reasoning.
+- **Agent Teams cost 3–7× more tokens than a single session** — each teammate carries its own full-size context. Only reach for this when wall-clock parallelism is worth that multiplier; for most tasks, sequential subagents are the better default.
+- **Give subagents complete, self-contained prompts.** Since they start from near-zero, a vague delegation forces expensive re-exploration; a precise one ("read only these 3 files, report which function is slow and why") keeps their context small and their answer fast.
+
+---
+
+## Common Pitfalls
+
+| Pitfall | Fix |
+| --- | --- |
+| Reaching for Agent Teams by default | Start with subagents; only use Teams for genuinely parallel, independent work streams where the 3–7× cost is justified |
+| Giving a subagent full tool access "just in case" | Scope `tools` tightly — it's both a safety and cost control |
+| Vague delegation prompts ("look into the auth system") | Be specific about which files to read and what to report — vague instructions cause expensive, unbounded exploration |
+| Forgetting agent files only load at session start | Restart the session after creating/editing a subagent file |
+| Two subagent files with the same `name` | Keep names unique across the whole `.claude/agents/` tree — collisions silently drop one |
+
+---
+
+## Official Docs Referenced
+
+- Custom subagents: [https://code.claude.com/docs/en/sub-agents](https://code.claude.com/docs/en/sub-agents)
+- Agent Teams: [https://code.claude.com/docs/en/agent-teams](https://code.claude.com/docs/en/agent-teams)
+- Hooks reference: [https://code.claude.com/docs/en/hooks](https://code.claude.com/docs/en/hooks)
+
+---
+
+## Up Next
+
+**Day 6 — Parallel Development & Agentic Validation:** subagents isolate context *within* one Claude Code session. Tomorrow you'll isolate entire **working directories** with git worktrees, run several full Claude Code instances side by side across a real feature build, and use `/chrome` to validate the merged result automatically.
+
+<Section name="practical">
+
+## Practical Project — Build a Subagent Team for a Real Task
+
+**Goal:** decompose a real multi-step task in your own project into 2–3 subagents reporting to a main coordinator — not a toy example.
+
+### Steps
+
+1. **Pick a task with natural specialist boundaries.** Good candidates: "audit this module for security issues and performance issues and write a combined report" or "review this PR for correctness, style, and test coverage."
+2. **Create your custom subagent(s).**
+   ```txt
+   /agents
+   ```
+
+   
+   Create at least one custom subagent beyond the built-ins — e.g. a `perf-reviewer` alongside the built-in `Explore`.
+   
+3. **Scope each subagent's tools tightly.** Don't let a read-only reviewer accidentally get `Write`/`Edit` access:
+   ```yaml
+   tools: Read, Grep, Glob
+   ```
+4. **Delegate explicitly and watch the isolation in action:**
+   ```txt
+   use the security-reviewer subagent and the perf-reviewer subagent to 
+   independently audit src/api/, then combine their findings into one report
+   ```
+5. **Add a ****`SubagentStop`**** hook** that logs each subagent's completion (even something simple, like appending to a local log file) so you can see the delegation happening.
+6. **Verify true isolation.** Ask the main agent something only a subagent would know unless it explicitly reported it back:
+   ```txt
+   what did the perf-reviewer find? quote its exact finding
+   ```
+
+   
+   If the main agent can answer accurately, the report channel worked as designed — confirming it only got the *final message*, not the subagent's internal exploration.
+   
+
+### What "done" looks like
+
+- At least one **custom** subagent exists in `.claude/agents/`, scoped with a tight `tools` list
+- A real task was decomposed and delegated to 2+ subagents
+- A `SubagentStop` hook fired and you can point to evidence it ran
+- You can explain, concretely, what context the subagent did and didn't have access to
+
+---
+
+## ✅ Daily Must-Dos Checklist
+
+---
+
+</Section>

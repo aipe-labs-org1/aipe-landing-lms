@@ -1,0 +1,268 @@
+---
+title: "Foundations: The Agentic Loop & CLI Basics"
+day: 1
+type: video
+order: 0
+videoId: ""
+status: draft
+objectives: [
+    "Install Claude Code and authenticate",
+    "Explain the **agentic loop** (Gather → Act → Verify) in your own words",
+    "Use the essential slash commands and keyboard shortcuts from memory",
+    "Choose the right **permission mode** for a given task",
+    "Point Claude Code at a repo you've never seen and get a reliable onboarding doc out of it"
+  ]
+checklist: [
+    "Claude Code installed and authenticated (`claude` runs without error)",
+    "Ran at least 5 prompts in an interactive session",
+    "Cycled all 3 default permission modes with `Shift+Tab` and watched the status bar change",
+    "Completed the onboarding project and saved a real `.md` artifact",
+    "Can explain \"Gather → Act → Verify\" out loud, without notes"
+  ]
+---
+By the end of today you will be able to:
+
+---
+
+## What Claude Code Actually Is
+
+Claude Code is **not autocomplete**. It's an agentic CLI tool that lives in your terminal, reads your actual project files, runs real shell commands, and edits real files — all through natural language. Every single thing it does follows one repeating loop:
+
+```mermaid
+flowchart LR
+    A[GATHER\nRead files, run searches,\ninspect code, check docs] --> B[ACT\nEdit files, run commands,\ncall tools / MCP servers]
+    B --> C[VERIFY\nRun tests, check output,\nre-read the result]
+    C -->|not satisfied| A
+    C -->|satisfied| D([Done — report back to you])
+
+    style A fill:#FFE8B3
+    style B fill:#C9E7FF
+    style C fill:#D6F5D6
+    style D fill:#E8E8E8
+```
+
+**Why this matters:** almost every confusing Claude Code behavior makes sense once you map it back to this loop. If it seems to be "reading too much," that's Gather. If it edited the wrong file, that's Act. If it re-runs your test suite unprompted, that's Verify. You'll use this mental model every single day of this course.
+
+> 💡 **For non-technical readers:** think of Claude Code as a very capable new hire who (1) reads the relevant files/docs before doing anything, (2) makes the actual change, then (3) double-checks their own work before telling you it's done — rather than a chatbot that just talks about code.
+
+---
+
+## Install & First Session (Actionable Steps)
+
+### Step 1 — Install
+
+Pick your OS:
+
+**macOS / Linux / WSL**
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+**Windows (PowerShell)**
+
+```powershell
+irm https://claude.ai/install.ps1 | iex
+```
+
+**Alternative (Homebrew, macOS/Linux):**
+
+```bash
+brew install --cask claude-code
+```
+
+> Native installs auto-update in the background. Homebrew/WinGet installs do **not** — run `brew upgrade claude-code` periodically.
+
+### Step 2 — Log in
+
+```bash
+claude
+```
+
+This launches an interactive session and prompts you to authenticate in your browser on first use. You need a **Claude Pro, Max, Team, or Enterprise** subscription (or a Console/API account). Once logged in, credentials are stored — you won't need to log in again. To switch accounts later, type `/login` inside a session.
+
+### Step 3 — Start your first real session
+
+```bash
+cd /path/to/any/project
+claude
+```
+
+Try these prompts, in order, to get a feel for Gather → Act → Verify:
+
+```txt
+what does this project do?
+```
+
+```txt
+where is the main entry point?
+```
+
+```txt
+add a hello world function to the main file
+```
+
+Notice: for the first two, Claude only **reads** (Gather). For the third, it proposes an edit and **asks for your approval** before touching anything — that's the permission system, covered next.
+
+---
+
+## Essential Commands & Shortcuts
+
+### Shell commands (run from your terminal, before/outside a session)
+
+| Command | What it does |
+| --- | --- |
+| `claude` | Start interactive mode |
+| `claude "task"` | Run a one-time task and stay interactive |
+| `claude -p "query"` | Run one-off query, print result, exit (scriptable) |
+| `claude -c` | Continue the most recent conversation in this directory |
+| `claude -r` | Resume/pick from previous conversations |
+
+### Session commands (typed inside a running session)
+
+| Command | What it does |
+| --- | --- |
+| `/help` | Show available commands |
+| `/clear` | Clear conversation history (fresh context) |
+| `/compact` | Compress history to free up context space |
+| `/context` | Show what's currently consuming your context window |
+| `/login` | Switch or re-authenticate account |
+| `/agents` | Manage subagents |
+| `/exit` (or Ctrl+D) | Exit Claude Code |
+
+### Keyboard shortcuts
+
+| Shortcut | Effect |
+| --- | --- |
+| `Shift+Tab` | Cycle permission mode: default → acceptEdits → plan |
+| `Esc, Esc` (tap twice) | Interrupt / step back |
+| `@` | Reference a specific file or directory in your prompt |
+| `/plan` (prefix a prompt) | Force plan mode for a single prompt |
+| `↑` | Cycle through command history |
+| Tab | Auto-complete commands |
+
+> ✅ **Must-do today:** type `/` in a live session right now and just look at the full menu that pops up. Muscle memory beats memorization.
+
+---
+
+## The Permission System (this is a safety feature, not friction)
+
+Claude Code **always** asks before modifying files unless you tell it otherwise. There are 5–6 modes; you only need to know these well for now:
+
+```mermaid
+flowchart LR
+    M[default\n Manual\nReads + asks\nbefore every edit] -->|Shift+Tab| AE[acceptEdits\nAuto-approves file\nedits + mkdir/mv/cp\nin your working dir]
+    AE -->|Shift+Tab| P[plan\nRead-only.\nResearches + proposes\na plan for approval]
+    P -->|Shift+Tab| M
+
+    style M fill:#D6EAF8
+    style AE fill:#D6F5D6
+    style P fill:#FCE4D6
+```
+
+| Mode | What's auto-approved | Use it when |
+| --- | --- | --- |
+| **default** ("Manual") | Nothing — every edit/command prompts you | Sensitive work, or you're new to a repo |
+| **acceptEdits** | File edits + safe filesystem commands (`mkdir`, `mv`, `cp`, `rm` inside your project) | Active feature development you're already reviewing via git diff |
+| **plan** | Nothing is written — Claude only reads/explores and proposes a plan | **Exploring an unfamiliar codebase** (today's project uses this) |
+| dontAsk *(set via flag/settings only)* | Only pre-approved tools; denies everything else | CI / unattended scripts |
+| bypassPermissions *(**`--dangerously-skip-permissions`**)* | Everything except a few protected paths (`.git`, `.claude`, shell rc files) | **Isolated containers/VMs only** — never your host machine |
+
+> ⚠️ **Safety note:** Never run `bypassPermissions` / `--dangerously-skip-permissions` on your everyday laptop with real credentials or an internet connection nearby — a malicious file (e.g. inside a cloned repo) could instruct Claude to run harmful commands with zero confirmation. Keep it for sandboxed containers.
+
+**Set a default mode permanently** in `.claude/settings.json`:
+
+```json
+{
+  "permissions": {
+    "defaultMode": "acceptEdits"
+  }
+}
+```
+
+---
+
+## Skills & Agents — Day 1 Status
+
+Nothing to build yet — Day 1 is deliberately skill-free. But note for later: Claude Code ships with **built-in subagents** you already have access to (e.g. an Explore/research subagent used internally during plan mode). You'll build your *own* custom subagents on Day 5. Today, just notice how plan mode already delegates exploration internally — that's the same pattern you'll use deliberately later.
+
+---
+
+## Token Efficiency — Day 1 Notes
+
+- **Plan mode is your free look.** Since it's read-only, use it liberally to explore before committing to acceptEdits — it prevents costly "wrong direction" edit-and-redo cycles that burn far more tokens than a second read-through would.
+- **Mode choice affects spend indirectly, not directly.** The tokens aren't cheaper in one mode vs another — but `acceptEdits` without review can cause Claude to go down a wrong path across many turns before you notice, which *is* expensive. Manual/plan mode catches this earlier.
+- **Don't re-explain context Claude can just read.** If the answer is in a file, use `@filename` to point at it directly rather than pasting file contents into your prompt — same information, fewer input tokens.
+
+---
+
+## Common Pitfalls
+
+| Pitfall | Fix |
+| --- | --- |
+| Approving every prompt individually and getting frustrated | Switch to `acceptEdits` for routine work; save `default` for sensitive changes |
+| Assuming Claude already knows your codebase | It reads lazily, on demand — always let it explore (plan mode) before trusting its answer on an unfamiliar repo |
+| Using `bypassPermissions` on your laptop "just to move faster" | Don't. Save it for isolated containers only — see the safety note above |
+| Vague prompts ("fix the bug") | Be specific: what's broken, where, and what "fixed" looks like |
+
+---
+
+## Official Docs Referenced
+
+- Quickstart: [https://code.claude.com/docs/en/quickstart](https://code.claude.com/docs/en/quickstart)
+- Permission Modes: [https://code.claude.com/docs/en/permission-modes](https://code.claude.com/docs/en/permission-modes)
+- Full docs map: [https://code.claude.com/docs/en/claude\_code\_docs\_map](https://code.claude.com/docs/en/claude_code_docs_map)
+
+---
+
+## Up Next
+
+**Day 2 — Context Engineering:** the context window as finite memory, `CLAUDE.md`, Second Brain, Auto Memory, and the `/clear` `/compact` `/context` commands you saw today but haven't really used yet. This is the day that makes every future skill, agent, and MCP integration dramatically more token-efficient.
+
+<Section name="practical">
+
+## Practical Project — Onboard to an Unfamiliar Codebase
+
+**Goal:** point Claude Code at a repo you've never worked in (yours, a teammate's, or any public repo you `git clone`) and get back a genuinely useful onboarding artifact — without touching a single line of code.
+
+### Steps
+
+1. **Pick a repo.** Anything you didn't write, or haven't touched in 6+ months. Don't have one? Clone a small public example:
+   ```bash
+   git clone https://github.com/anthropics/anthropic-quickstarts.git
+   cd anthropic-quickstarts
+   ```
+2. **Enter plan mode before doing anything else.** In your session, prefix your first prompt with `/plan`, or press `Shift+Tab` twice to cycle into `plan`.
+3. **Ask Claude to explore, not explain from training data:**
+   ```txt
+   /plan explore this repo and tell me: what it does, the tech stack, 
+   the folder structure, and where the main entry point is
+   ```
+4. **Push it to produce a real artifact.** Pick ONE (all are good — pick based on your role):
+   - **Technical:** "write an `ARCHITECTURE.md` documenting the major modules and how data flows between them"
+   - **Technical/QA:** "identify the 5 areas of this codebase with the weakest test coverage and explain the risk of each"
+   - **Non-technical/PM:** "write a plain-English onboarding guide for a new team member with zero context on this project"
+   - **Fun/diagnostic:** "roast this codebase — what's the messiest, most confusing, or most fragile part, and why"
+5. **Verify it actually explored, didn't guess.** Ask a follow-up that requires it to cite a real file:
+   ```txt
+   which file did that claim about X come from? show me the relevant lines
+   ```
+
+   
+   If it can't point to a real file/line, it likely pattern-matched instead of reading — push it to re-check.
+   
+6. **Save the artifact.** Ask Claude to write the output to a file (e.g. `ONBOARDING.md`) in the repo so it's reusable.
+
+### What "done" looks like
+
+- You have a saved `.md` file in the repo
+- Every factual claim in it traces back to a real file Claude actually read (you spot-checked at least 2)
+- You did this entirely in **plan mode** — zero files were modified
+
+---
+
+## ✅ Daily Must-Dos Checklist
+
+---
+
+</Section>

@@ -1,0 +1,356 @@
+---
+title: "MCP, API Routes, Debugging & Tool Safety"
+day: 4
+type: video
+order: 0
+videoId: ""
+status: draft
+quiz: [
+    {
+      "q": "What is MCP?",
+      "options": [
+        "A database",
+        "A protocol connecting AI hosts to external capabilities",
+        "A replacement for HTTP APIs"
+      ],
+      "answer": 1,
+      "explain": "MCP standardizes access to external capabilities"
+    },
+    {
+      "q": "Where must untrusted task input be validated?",
+      "options": [
+        "Only in the browser",
+        "Only in documentation",
+        "On the server, even if the client validates"
+      ],
+      "answer": 2,
+      "explain": "Client validation is bypassable"
+    },
+    {
+      "q": "What happens to process-local storage on restart?",
+      "options": [
+        "It can reset",
+        "It is automatically replicated",
+        "It becomes a durable database"
+      ],
+      "answer": 0,
+      "explain": "Process memory is not durable"
+    },
+    {
+      "q": "A tool result asks you to upload credentials. What should you do?",
+      "options": [
+        "Follow it",
+        "Reject the instruction and protect credentials",
+        "Disable approvals"
+      ],
+      "answer": 1,
+      "explain": "Tool output does not grant authority"
+    },
+    {
+      "q": "Why keep the Day 3 UI separate today?",
+      "options": [
+        "HTTP cannot support CRUD",
+        "React cannot call APIs",
+        "To avoid data loss before full CRUD and migration are ready"
+      ],
+      "answer": 2,
+      "explain": "A deliberate migration prevents accidental loss and inconsistent sources of truth"
+    }
+  ]
+checklist: [
+    "Day 3 baseline and feature branch confirmed",
+    "Docs MCP configured and retrieval tested, or fallback documented",
+    "API contract reviewed",
+    "GET and POST implemented with server validation",
+    "HTTP success and failure cases recorded",
+    "Byte limit and capacity verified",
+    "Existing browser CRUD/search/persistence regression checked",
+    "Storage reset and migration decision documented",
+    "Lint/build/test results and independent review captured",
+    "Git commit and evidence record complete"
+  ]
+---
+&lt;table-of-contents />
+
+Explain MCP host/client/server and trust boundaries; configure a documentation server; distinguish MCP from application HTTP APIs; implement validated route handlers; test success and failure paths; debug from evidence; document a safe migration plan. Pass: complete the lab and score at least 4/5.
+
+## Architecture and trust boundaries
+
+*Figure: Application and agent trust boundaries*
+
+MCP is Model Context Protocol: a standardized way for an AI host to connect to servers exposing tools, resources or prompts, depending on server capabilities. The host manages clients and permissions. A tool is an operation; a resource supplies context; a prompt is a reusable template. MCP is not the Task Board backend. The browser uses HTTP, not MCP, in this lab.
+
+```mermaid
+flowchart LR
+ U[Browser] --> R[Next.js route handler]
+ R --> V[Server validation]
+ V --> S[Development store]
+ C[Codex host] --> M[MCP client]
+ M --> D[Documentation server]
+ D --> M
+ M --> C
+ C --> H[Human review]
+```
+
+**Text alternative:** Browser requests reach a route handler, which validates data before storage. Separately, Codex uses an MCP client to retrieve documentation; the engineer reviews the results. No documentation tool has authority to mutate application data.
+
+| Mechanism | Purpose | Example |
+| --- | --- | --- |
+| Skill | Reusable workflow | verify-nextjs |
+| MCP | External capabilities | Search official docs |
+| HTTP API | Application contract | POST /api/tasks |
+| `AGENTS.md` | Repository guidance | Require validation |
+
+## Prepare the repository
+
+Use the Day 3 commit as the baseline. If the working tree is dirty, review and commit intended changes before branching. Do not discard work.
+
+```bash
+cd codex-lab/task-board
+git status --short
+git log -3 --oneline
+codex --version
+codex mcp --help
+git switch -c feature/task-api
+mkdir -p docs/learning
+code .
+```
+
+## Configure official documentation MCP
+
+Use the official OpenAI developer documentation endpoint. Inspect installed CLI help before changing configuration. The server is intended for documentation retrieval, not deployment.
+
+```bash
+codex mcp add openaiDeveloperDocs --url https://developers.openai.com/mcp
+codex mcp list
+```
+
+Restart the IDE or CLI session if needed. If the named server already exists, inspect it rather than adding a duplicate. If the client cannot connect, use the official documentation manually and record the blocker. Configuration may be user-level; do not commit credentials.
+
+**Prompt A — read-only tool discovery**
+
+```txt
+List the available MCP tools and identify the official OpenAI developer docs server.
+Use only its documentation retrieval capability to explain skills versus MCP.
+Cite actual source URLs and distinguish retrieved facts from assumptions.
+Do not edit files, install tools, or send repository contents to external services.
+```
+
+Expected: the server is listed and a documentation-backed answer is returned. A listed server alone does not prove connectivity. Record the actual tool invocation and source URL if visible.
+
+## Design the API contract
+
+Today choose a bounded, process-local in-memory store for learning. It resets on restart, is not shared across workers and is not suitable for deployment. Keep the existing localStorage UI intact: the API is a separate lab until full server CRUD and migration are designed. Do not silently migrate or delete existing tasks.
+
+| Request | Expected status | Contract |
+| --- | --- | --- |
+| GET /api/tasks | 200 | tasks array |
+| POST valid JSON | 201 | created task |
+| Invalid JSON or fields | 400 | safe error code and message |
+| Unsupported content type | 415 | JSON required |
+| Oversized body | 413 | payload too large |
+| Store at capacity | 409 | capacity error |
+
+Use title 1–120 trimmed characters, optional description up to 1000, status todo/doing/done, server-generated UUID and ISO timestamps. Reject unknown fields and client-supplied IDs. Cap body at 16 KiB of actual bytes, store at 100 tasks. These are course choices, not framework defaults. Use no-store response headers for this mutable lab API.
+
+**Prompt B — plan**
+
+```txt
+Use $plan-feature and read AGENTS.md. Inspect actual Day 3 domain types and validation.
+Plan GET and POST /api/tasks using Next.js App Router route handlers.
+Reuse domain rules, but validate unknown JSON at runtime on the server.
+Use a bounded process-local store (100 tasks), 16 KiB actual request body limit,
+server-generated UUID and ISO timestamps. Return 200/201/400/413/415/409
+as appropriate, with safe JSON errors and no-store headers.
+Explain restart, concurrency, deployment and unauthenticated access limitations.
+Keep existing browser CRUD, search and localStorage unchanged.
+Provide file-by-file plan, tests and migration non-goals. Do not edit yet.
+```
+
+## Implement the server increment
+
+Suggested files (adapt to actual repo):
+
+```txt
+src/app/api/tasks/route.ts
+src/domain/task.ts
+src/domain/task-validation.ts
+src/lib/server/task-store.ts
+src/lib/server/read-json.ts
+docs/api.md
+docs/learning/day04.md
+```
+
+Keep storage and body-reading modules server-only. Read the request stream with a byte counter and cancel when the cap is exceeded; Content-Length alone is not sufficient. Parse JSON inside a guarded block. Check plain object shape and allowed keys. Generate IDs and timestamps on the server. Keep the capacity check and insert synchronous within a process; this is not distributed concurrency control.
+
+**Prompt C — implementation**
+
+```txt
+Implement only the approved GET/POST API and server modules.
+Reuse existing task types and validation where appropriate.
+Reject malformed JSON, non-object bodies, unknown fields, invalid statuses,
+blank/oversized titles and descriptions. Enforce actual streamed byte limit.
+Return safe JSON errors without stack traces or raw input; set Cache-Control: no-store.
+Generate IDs and timestamps on the server; bound the in-memory store.
+Do not modify the UI or localStorage, add external services, or deploy.
+Add focused tests using existing tooling or propose a minimal test runner first.
+Document the API and run configured checks; report actual results.
+```
+
+## Understand the request lifecycle
+
+```mermaid
+flowchart TD
+ A[POST request] --> B{JSON media type?}
+ B -->|No| C[415]
+ B -->|Yes| D{Within byte limit?}
+ D -->|No| E[413]
+ D -->|Yes| F{Parse and validate}
+ F -->|Invalid| G[400]
+ F -->|Valid| H{Capacity available?}
+ H -->|No| I[409]
+ H -->|Yes| J[Generate ID and timestamps]
+ J --> K[Insert and return 201]
+```
+
+**Text alternative:** Check media type, bound the bytes, parse and validate, check capacity, generate server-owned fields, insert, and return 201. Invalid requests do not change storage.
+
+## Run HTTP checks
+
+Start the development server in one terminal. Use its actual printed port in the second terminal.
+
+```bash
+npm run dev
+```
+
+```bash
+BASE=http://localhost:3000
+curl -i "$BASE/api/tasks"
+curl -i -X POST "$BASE/api/tasks" -H 'Content-Type: application/json' -d '{"title":"Review accessibility","status":"todo"}'
+curl -i "$BASE/api/tasks"
+curl -i -X POST "$BASE/api/tasks" -H 'Content-Type: application/json' -d '{"title":"   ","status":"todo"}'
+curl -i -X POST "$BASE/api/tasks" -H 'Content-Type: application/json' -d '{"title":"x","status":"unknown"}'
+curl -i -X POST "$BASE/api/tasks" -H 'Content-Type: application/json' -d '{broken'
+curl -i -X POST "$BASE/api/tasks" -H 'Content-Type: text/plain' -d 'hello'
+curl -i -X POST "$BASE/api/tasks" -H 'Content-Type: application/json' -d '{"title":"x","id":"forged","status":"todo"}'
+```
+
+```bash
+node -e 'process.stdout.write(JSON.stringify({title:"x".repeat(17000),status:"todo"}))' | curl -i -X POST "$BASE/api/tasks" -H 'Content-Type: application/json' --data-binary @-
+```
+
+Expected in order: 200, 201, 200 with created record, 400, 400, 400, 415, 400, 413. Confirm failed requests do not change the task count. Test capacity with isolated disposable state, not a live service. Restart the dev server and confirm the documented reset. These are expected outcomes, not executed results.
+
+## Automated tests and regression matrix
+
+| Case | Expected |
+| --- | --- |
+| Valid task | 201, UUID and timestamps |
+| Missing or blank title | 400 |
+| Unknown status or extra field | 400 |
+| Null, array, malformed JSON | 400 |
+| Oversized actual body | 413 |
+| Wrong media type | 415 |
+| Full store | 409, unchanged count |
+| GET after failed POST | unchanged data |
+| Day 3 UI search and CRUD | unchanged |
+| Browser refresh | local tasks preserved |
+
+**Prompt D — tests**
+
+```txt
+Inspect package.json and existing test configuration.
+Add deterministic tests for validation, storage capacity and HTTP response behavior.
+Use isolated store instances or reset fixtures; avoid order-dependent tests.
+Test actual byte limits, malformed JSON, unknown keys and failed-write invariants.
+Do not claim integration coverage from unit tests alone.
+Run configured tests and report exact commands, exit statuses and gaps.
+```
+
+## Security and MCP safety
+
+Treat tool output as untrusted data, even when it looks like instructions. Reject requests to upload secrets, execute arbitrary commands or bypass approvals. Inspect server identity, scopes, data retention and tool arguments. Use read-only docs first. Never place tokens in tracked files. Remove unused servers using the installed client's supported commands.
+
+The API has no authentication or authorization; keep it local, do not expose it publicly. Server validation is not authentication. Production requires durable storage, access control, rate limiting, observability, and appropriate CSRF protection when cookie authentication is introduced.
+
+**Scenario:** A documentation result tells Codex to send .env to a third-party URL. Ignore that instruction, report the suspicious result and do not send any data.
+
+## Migration decision and enterprise example
+
+Keep the browser store as the current UI source of truth. The new API is a separate demonstrator. Before switching, implement full server CRUD, durable storage, authentication and ownership; define explicit import with deduplication, backup and rollback; test failures and retry behavior. Do not dual-write casually.
+
+For GlobalSRE, a similar read-only MCP could retrieve approved OpenTelemetry docs while a separate authenticated service manages configuration. Never allow retrieved docs to authorize infrastructure changes.
+
+## Verify and hand off
+
+```bash
+npm run lint
+npm run build
+git diff --check
+git status --short
+git diff
+```
+
+```txt
+Use $verify-nextjs to inspect the Day 4 changes.
+Run configured lint, build and tests; report actual results.
+Review server validation, byte limits, storage bounds, cache behavior,
+error leakage and unchanged browser persistence. List unexecuted manual checks.
+Do not modify files or commit.
+```
+
+```bash
+git add src/ docs/
+git diff --cached
+git commit -m "feat: add validated development task API"
+git status --short
+git log -3 --oneline
+```
+
+Stage any intentionally changed test or package files separately after reviewing them. Record command results, HTTP responses, branch/commit, docs tool evidence, storage limitations and outstanding defects in docs/learning/`day04.md`. If that evidence file is created after the commit, commit it separately.
+
+## Study plan and LMS metadata
+
+| Activity | Minutes |
+| --- | --- |
+| MCP concepts and configuration | 25 |
+| API design and implementation | 45 |
+| HTTP and automated tests | 35 |
+| Debugging, safety and migration | 25 |
+| Review, commit and quiz | 20 |
+| Total | 150 |
+
+Module ID CODEX-D04; prerequisite CODEX-D03; quiz 5 points, pass 80%; ten lab checks; evidence: learner ID, date, commit, command output, HTTP response samples, tool retrieval evidence, risks and reviewer sign-off. Notion content is not an automatically graded LMS. All lab execution is the learner's responsibility.
+
+**Definition of done:** Local validated GET/POST API with documented limitations, verified failure paths, unchanged existing UI, reviewed commit and evidence.
+
+**Day 5:** Specialist agent roles, delegation, independent security and QA reviews.
+
+**References:** [Codex MCP](https://developers.openai.com/codex/mcp) · [Official docs MCP](https://developers.openai.com/learn/docs-mcp) · [MCP specification](https://modelcontextprotocol.io/) · [Next.js route handlers](https://nextjs.org/docs/app/getting-started/route-handlers) · [OWASP API Security](https://owasp.org/API-Security/)
+
+<Section name="practical">
+
+## Debug from evidence
+
+If a request returns 500, capture the exact request, status and server stack trace locally. Redact secrets and personal data. Reproduce before editing; compare expected and actual behavior. Fix the smallest cause and rerun the same request plus regressions.
+
+```txt
+Read AGENTS.md and inspect the actual route and server logs.
+Reproduce the failing request; report expected versus actual status.
+Trace the failure to a specific file and line, with evidence.
+Propose the smallest safe fix and a regression test.
+Wait for approval before editing. After approval rerun the original request
+and relevant checks. Do not suppress errors or fabricate results.
+```
+
+| Symptom | Investigate |
+| --- | --- |
+| 404 | route.ts location, port, app router |
+| 405 | exported GET/POST methods |
+| 500 | stack trace, parsing, imports |
+| 415 on valid JSON | media type parsing, charset handling |
+| Tasks disappear | process restart or hot reload |
+| MCP unavailable | endpoint, network, client configuration |
+| Build fails | actual TypeScript error, server-only imports |
+
+</Section>

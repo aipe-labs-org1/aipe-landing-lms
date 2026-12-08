@@ -1,0 +1,280 @@
+---
+title: "MCP & Agentic Tooling: Connecting Claude to the Real World"
+day: 4
+type: video
+order: 0
+videoId: ""
+status: draft
+objectives: [
+    "Explain what MCP is and why it's described as \"USB-C for AI\"",
+    "Install an MCP server via the CLI and verify it's connected",
+    "Recognize when MCP is the *wrong* tool and something else (a skill, a script) is better",
+    "Use `/chrome` to build a self-correcting build → screenshot → detect → fix → verify loop",
+    "Audit and prune your MCP servers for token cost"
+  ]
+checklist: [
+    "Installed at least one real MCP server and verified it with `claude mcp list`",
+    "Can explain, in one sentence, why MCP tool cost is different from skill cost (every-turn vs. lazy)",
+    "Built a workflow that both reads AND writes through the MCP server",
+    "Set up `/chrome` and ran at least one self-correcting build → screenshot → fix → verify loop",
+    "Ran `/context` and made a deliberate decision about which servers to keep connected"
+  ]
+---
+By the end of today you will be able to:
+
+---
+
+## What MCP Actually Is
+
+The **Model Context Protocol (MCP)** is an open standard that lets Claude Code use tools beyond its built-in set — querying a database, searching an issue tracker, controlling a browser — by connecting to **MCP servers** that run on your machine or as hosted services.
+
+```mermaid
+flowchart LR
+    CC[Claude Code] <--> MCP{"MCP<br/>'USB-C for AI'"}
+    MCP <--> GH[GitHub]
+    MCP <--> SL[Slack]
+    MCP <--> PG[Postgres]
+    MCP <--> NO[Notion]
+    MCP <--> FIG[Figma]
+    MCP <--> CUSTOM[Your own API]
+
+    style CC fill:#FFE8B3
+    style MCP fill:#C9E7FF
+```
+
+> 💡 **For non-technical readers:** just like USB-C lets one port charge your laptop, connect a monitor, or plug in a hard drive — MCP is one standard "port" that lets Claude plug into completely different tools (a chat app, a database, a design tool) without each one needing custom, one-off integration code.
+
+### The three server types
+
+| Type | How it connects | Example |
+| --- | --- | --- |
+| **HTTP** (recommended) | A URL, sometimes with an auth header | `claude mcp add --transport http notion https://mcp.notion.com/mcp` |
+| **SSE** (deprecated, still seen) | A URL, older streaming protocol | `claude mcp add --transport sse asana https://mcp.asana.com/sse` |
+| **Local stdio** | A command Claude Code runs as a subprocess on your machine | `claude mcp add --transport stdio airtable --env AIRTABLE_API_KEY=KEY -- npx -y airtable-mcp-server` |
+
+---
+
+## Installing Your First MCP Server (Actionable Steps)
+
+**Run these in your terminal, not inside a ****`claude`**** session** — you're configuring the server before starting a conversation.
+
+### Step 1 — Add a server
+
+Try a real, zero-friction example first (no account needed):
+
+```bash
+claude mcp add --transport http claude-code-docs https://code.claude.com/docs/mcp
+```
+
+Or a local browser-automation server via stdio (requires Node.js 18+):
+
+```bash
+claude mcp add --transport stdio playwright -- npx -y @playwright/mcp
+```
+
+### Step 2 — Verify it connected
+
+```bash
+claude mcp list
+```
+
+Inside a session, you can also run `/mcp` to see connected servers and their available tools.
+
+### Step 3 — Choose the right scope
+
+```bash
+claude mcp add --transport http notion https://mcp.notion.com/mcp --scope project   # shared via .mcp.json, whole team gets it
+claude mcp add --transport http notion https://mcp.notion.com/mcp --scope user      # just you, across all your projects
+```
+
+### Step 4 — Use it
+
+```txt
+using the notion mcp, find my "Q3 roadmap" page and summarize the open items
+```
+
+---
+
+## When NOT to Use MCP
+
+This is the part most tutorials skip, and it's exactly what separates a lean setup from a slow, expensive one.
+
+```mermaid
+flowchart TD
+    Q{Do you need this\nexternal system regularly,\nfor this project?}
+    Q -->|Yes, ongoing| MCP2[Install the MCP server]
+    Q -->|No — one-off task| ALT1[Use a one-off script\nor ask Claude to curl the API directly]
+    Q2{Does the tool return\nhuge raw output\ne.g. full HTML, full JSON dumps?}
+    Q2 -->|Yes| ALT2[Wrap it in a skill that\nfilters/summarizes before\nreturning to Claude]
+    Q2 -->|No, clean structured output| MCP2
+
+    style MCP2 fill:#D6F5D6
+    style ALT1 fill:#FFE8B3
+    style ALT2 fill:#FCE4D6
+```
+
+**The three real costs of MCP, and when they bite:**
+
+1. **Token cost, every single turn.** Every connected server's full tool schema loads into context on every message — not once at session start. Five connected servers can silently add thousands of tokens of overhead to *every* message, whether you use them that turn or not. Claude Code's tool-search deferral helps (schemas load on-demand past a threshold), but the practical rule stands: **keep only the servers you need for the current session.**
+2. **Output limits / signal-to-noise.** A raw MCP tool response (e.g. a full-page HTML fetch, an unfiltered database dump) can be enormous and mostly irrelevant. If a tool's raw output is huge and noisy, you're often better off with a **skill** that calls the API and returns a filtered, structured summary — not the MCP connection itself.
+3. **Cache invalidation.** Connecting or disconnecting an MCP server **mid-session wipes your prompt cache**. Set up your servers before you start working, not partway through.
+
+> **Rule of thumb:** if you haven't used a connected server in the last couple hours, disable it (`/mcp disable <name>`) rather than leaving it silently taxing every message.
+
+---
+
+## Browser Automation with `/chrome`
+
+Claude Code integrates with the **Claude in Chrome** extension so Claude can see and control a real browser — navigate, click, type, read the DOM, read console/network output, and record GIFs — directly from your terminal session. *(Currently beta; Chrome and Edge only.)*
+
+### Setup
+
+```bash
+
+# 2. Start a session with the flag:
+claude --chrome
+```
+
+Inside the session:
+
+```txt
+/chrome
+```
+
+This shows connection status and lets you select **"Enabled by default"** so you don't need the flag every time. Run `/mcp` → select `claude-in-chrome` to see the full list of available browser tools.
+
+### What it can do
+
+- Navigate to any URL, including `localhost`
+- Read page text/DOM, click, type, fill forms
+- Read console errors and network requests
+- Take screenshots
+- Record a GIF of a full user flow
+
+> ⚠️ Read-only actions (reading the page, screenshots) generally don't need approval in plan mode; state-changing actions (clicks, typing, navigation) do prompt for approval — same permission philosophy as Day 1.
+
+### The Self-Correcting Chain
+
+This is the single most valuable pattern from today — a loop with **no human in the middle**:
+
+```mermaid
+flowchart LR
+    B[1. Build\ncode change] --> S[2. /chrome\nscreenshot / read console]
+    S --> D{3. Detect issue?}
+    D -->|Yes| F[4. Apply fix]
+    F --> S
+    D -->|No, all green| V[5. /chrome verify\nfinal check passes]
+
+    style B fill:#C9E7FF
+    style S fill:#FFE8B3
+    style D fill:#FCE4D6
+    style F fill:#D6F5D6
+    style V fill:#E8E8E8
+```
+
+Example prompt that runs the whole loop unattended:
+
+```txt
+open localhost:3000, check the browser console for errors, fix any 
+you find, then re-check until the console is clean and the page 
+renders correctly
+```
+
+---
+
+## Skills & Agents — Day 4 Status
+
+**Built today:** a validation hook/prompt pattern that automatically double-checks MCP tool output. Consider packaging today's read+write+validate workflow as a **Day 3-style skill** if it's something you'll repeat — e.g. `/sync-blockers` that wraps the whole Notion workflow above into one command.
+
+---
+
+## Token Efficiency — Day 4 Notes (MCP is the most expensive layer yet)
+
+- **Every connected server's tool schema loads on every single message**, not once. This is fundamentally different from skills (Day 3), which are lazy — MCP tool *definitions* are not lazy in the same way.
+- **Audit ruthlessly.** Sort your connected servers by how often you actually invoke a tool from them; the biggest overhead is almost always 2–3 servers you forgot were still connected.
+- **Prefer project scope over global/user scope** for anything project-specific — a server scoped globally taxes every project's context, not just the one it's relevant to.
+- **Don't reconnect/disconnect mid-session** if you're on the API — it invalidates your prompt cache and costs more than just leaving it connected for the rest of that session.
+- **If a tool's raw output is huge, wrap it in a skill instead of relying on the MCP response directly.** A skill can filter a 10,000-line JSON dump down to the 5 fields you actually need before it ever reaches Claude's context.
+
+---
+
+## Common Pitfalls
+
+| Pitfall | Fix |
+| --- | --- |
+| Installing every MCP server that looks interesting | Only connect servers you'll use *this session* — disable/remove the rest |
+| Treating MCP output as trustworthy without checking | Add an explicit verification step, especially for anything writing external data |
+| Connecting/disconnecting servers mid-session | Set up your MCP stack before you start working |
+| Using MCP for a one-off task | A direct `curl`/script (or asking Claude to just fetch the API once) is cheaper than a persistent connection |
+| Chrome integration silently off | Run `/chrome` and select "Enabled by default" instead of retyping `--chrome` every session |
+
+---
+
+## Official Docs Referenced
+
+- MCP Quickstart: [https://code.claude.com/docs/en/mcp-quickstart](https://code.claude.com/docs/en/mcp-quickstart)
+- MCP server configuration: [https://code.claude.com/docs/en/mcp](https://code.claude.com/docs/en/mcp)
+- Claude Code + Chrome: [https://code.claude.com/docs/en/chrome](https://code.claude.com/docs/en/chrome)
+
+---
+
+## Up Next
+
+**Day 5 — Subagents & Agent Teams:** now that Claude can reach external tools (MCP) and verify its own work visually (`/chrome`), you'll learn how to **delegate** — spinning up subagents with isolated context to keep your main session clean, and understanding when a full peer-to-peer agent team is worth the extra cost.
+
+<Section name="practical">
+
+## Practical Project — Connect an External Tool + Validate It Visually
+
+**Goal:** install one real MCP server, build something that reads/writes through it, add a validation hook, and confirm the result with `/chrome`.
+
+### Steps
+
+1. **Pick one MCP server** you'll actually use again: Notion, Slack, Postgres, or Figma are all good starting points.
+   ```bash
+   claude mcp add --transport http notion https://mcp.notion.com/mcp
+   ```
+2. **Authenticate and verify:**
+   ```bash
+   claude mcp list
+   ```
+
+   ```txt
+   /mcp
+   ```
+3. **Build a small tool that reads AND writes through it.** Example (Notion):
+   ```txt
+   using the notion mcp, read my project tracker database, find any 
+   item marked "blocked", and create a new page summarizing all 
+   blockers with links back to each original item
+   ```
+4. **Add a validation step** so the output is automatically checked, not just trusted:
+   ```txt
+   after creating that summary page, re-read it back and confirm 
+   every blocker you listed actually has status "blocked" in the 
+   source database — flag any mismatch
+   ```
+5. **Verify visually with ****`/chrome`** if the MCP server has a web UI (e.g. open the Notion page in the browser):
+   ```txt
+   /chrome open the new Notion page and screenshot it so I can 
+   confirm it rendered correctly
+   ```
+6. **Audit cost.** Run `/context` and note how many tokens the MCP server's tool schema is consuming. If you added a server you're not using in this project, remove it:
+   ```bash
+   claude mcp remove <name>
+   ```
+
+### What "done" looks like
+
+- A real MCP server is connected and verified via `claude mcp list`
+- You built a read + write workflow through it, not just a read-only demo
+- A validation step actually caught (or confirmed the absence of) a mismatch
+- You checked `/context` afterward and made a deliberate keep/remove decision
+
+---
+
+## ✅ Daily Must-Dos Checklist
+
+---
+
+</Section>

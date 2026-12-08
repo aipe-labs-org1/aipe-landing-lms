@@ -1,0 +1,248 @@
+---
+title: "Context Engineering: Memory, CLAUDE.md & the Context Window"
+day: 2
+type: video
+order: 0
+videoId: ""
+status: draft
+objectives: [
+    "Explain what actually fills Claude's 200K-token context window",
+    "Choose correctly between `/clear` and `/compact` in a real situation",
+    "Set up all three levels of persistent memory: `CLAUDE.md`, Auto Memory, and `.claude/rules/`",
+    "Read a `/context` report and know what to cut",
+    "Write a `CLAUDE.md` that actually earns its space in every session"
+  ]
+checklist: [
+    "Ran `/context` and can explain every category it shows you",
+    "Know — from memory, not looking it up — when to use `/clear` vs `/compact`",
+    "Generated a `CLAUDE.md` with `/init` for a real repo",
+    "Hand-wrote at least 2 specific, non-vague rules into it",
+    "Migrated one real legacy file to match a new rule",
+    "Separated any personal preference into `CLAUDE.local.md`"
+  ]
+---
+By the end of today you will be able to:
+
+---
+
+## The Context Window Is Finite Working Memory
+
+Every Claude Code session has a **\~200K token budget**. Everything Claude can "see" at any moment has to fit inside it — and it doesn't all cost the same, or arrive the same way.
+
+```mermaid
+flowchart TB
+    subgraph W["200K Token Context Window"]
+    direction TB
+        SP[System Prompt & Tool Defs\nfixed, small]
+        MEM["CLAUDE.md + Auto Memory (MEMORY.md)\nloaded at session start, stays resident"]
+        SKL[Skill descriptions\nlazy — body loads only when invoked]
+        MCP[MCP tool definitions\nper connected server]
+        CONV[Conversation history\ngrows every turn]
+        FILES[Files you've read this session\ngrows as Claude explores]
+    end
+    W --> FREE[Remaining free space\nshrinks as the above grow]
+
+    style SP fill:#E8E8E8
+    style MEM fill:#C9E7FF
+    style SKL fill:#D6F5D6
+    style MCP fill:#E3D9F7
+    style CONV fill:#FFE8B3
+    style FILES fill:#FCE4D6
+    style FREE fill:#ffffff
+```
+
+Run `/context` right now in any session — it shows you this exact breakdown for your current session, including a percentage-used meter. **Do this before reading further.**
+
+**The rule of thumb:** aim to stay under \~60% utilization, and definitely act before \~80% (Claude Code auto-compacts around there anyway, but doing it proactively gives you control over what gets kept).
+
+> 💡 **For non-technical readers:** picture Claude's context window like a whiteboard of fixed size. Your `CLAUDE.md` is written in permanent marker in one corner — it stays. The back-and-forth conversation is written in the rest, in regular marker, and the board eventually fills up. `/clear` = wipe the whole board except the permanent-marker corner. `/compact` = a colleague reads the whole board and rewrites the erasable part as one tidy paragraph, keeping the gist.
+
+---
+
+## The "Fresh and Condensed" Principle
+
+There are two competing failure modes as a session gets long:
+
+- **Context poisoning:** an early wrong assumption keeps getting referenced and reinforced turn after turn
+- **Context loss:** you wipe history and Claude forgets decisions you actually needed
+
+"Fresh and condensed" means: keep sessions **fresh** (not carrying stale/wrong assumptions) while keeping the **useful** parts **condensed** into durable memory ([CLAUDE.md/Auto](http://CLAUDE.md/Auto) Memory) rather than just floating in conversation history where they'll eventually get compacted or lost.
+
+### Decision guide: `/clear` vs `/compact`
+
+```mermaid
+flowchart TD
+    Q{Is prior context\nhelping or hurting?}
+    Q -->|Hurting — wrong assumptions,\nunrelated task, fresh start needed| CLEAR["/clear\nWipes conversation entirely.\nCLAUDE.md + Auto Memory still reload.\nNo undo."]
+    Q -->|Helping — need continuity,\nlong task, prior decisions matter| COMPACT["/compact [instructions]\nCompresses history into a summary.\nKeep steering it: /compact focus on\nthe auth module and open bugs"]
+
+    style CLEAR fill:#FFD6D6
+    style COMPACT fill:#D6F5D6
+```
+
+> ⚠️ `/clear` is permanent — there is no undo. If something in the current conversation is worth keeping, write it to `CLAUDE.md` or ask Claude to save it to Auto Memory **before** you run `/clear`.
+
+---
+
+## Context Management Commands (the real toolkit)
+
+| Command | What it does | When to use it |
+| --- | --- | --- |
+| `/context` | Shows exactly what's filling your window right now, as a percentage breakdown | Anytime you feel Claude "forgetting" things, or every \~30–45 min of active work |
+| `/compact [instructions]` | Compresses conversation history into a summary; instruction files (`CLAUDE.md` etc.) are fully re-loaded after | Long session, continuity matters |
+| `/clear` | Wipes conversation history completely; [CLAUDE.md/Auto](http://CLAUDE.md/Auto) Memory still auto-load fresh | Switching to unrelated work, or context is poisoned with wrong assumptions |
+| `/rewind` | Rewind the conversation and/or code to a previous point | You went down a wrong path and want to back up, not just forward-patch |
+| `/cost` / `/stats` | Show token/cost usage for the session | Budgeting, or diagnosing an expensive session |
+| `/memory` | Opens the memory file browser/editor — shows exactly which `CLAUDE.md` / rule files are loaded, in order | Setting up or auditing memory (today's project) |
+| `/init` | Scans the repo and generates a starter `CLAUDE.md` | First session in any new repo |
+
+---
+
+## Memory Layers — the Real "Second Brain"
+
+Claude Code has **two complementary, official memory systems**, both loaded automatically at the start of every session:
+
+```mermaid
+flowchart TB
+    subgraph Written["1. CLAUDE.md — instructions YOU write"]
+    direction TB
+        ENT["Enterprise policy\n/Library/Application Support/ClaudeCode/CLAUDE.md (macOS)\nOrg-wide rules, IT-managed"]
+        PROJ["Project memory\n./CLAUDE.md\nShared via git — the whole team sees it"]
+        LOCAL["CLAUDE.local.md\nPersonal, gitignored notes for this repo"]
+        RULES[".claude/rules/*.md\nPath-scoped rules — e.g. only for /backend"]
+        USER["User memory\n~/.claude/CLAUDE.md\nYour personal prefs, every project"]
+    end
+    subgraph Learned["2. Auto Memory — Claude writes this itself"]
+    direction TB
+        AM["MEMORY.md + topic files\n~/.claude/projects/<project>/memory/\nLearned from your corrections & feedback\nOnly first ~200 lines of MEMORY.md load"]
+    end
+
+    style ENT fill:#E8E8E8
+    style PROJ fill:#C9E7FF
+    style LOCAL fill:#D6EAF8
+    style RULES fill:#D6F5D6
+    style USER fill:#FCE4D6
+    style AM fill:#FFE8B3
+```
+
+### When to use which
+
+| Layer | Put here | Example |
+| --- | --- | --- |
+| **Project **[**CLAUDE.md**](http://CLAUDE.md) | Stable, team-shared facts | "We use pnpm, not npm." "Run `make test` before every commit." |
+| [**CLAUDE.local.md**](http://CLAUDE.local.md) | Personal notes for this repo, not shared | "I keep forgetting: staging DB is on port 5433." |
+| **`.claude/rules/`** | Rules that only apply to part of the codebase | A rule file scoped to `/frontend` about component conventions |
+| **User memory (****`~/.claude/CLAUDE.md`****)** | Your personal style across *all* projects | "Always explain your reasoning before editing." |
+| **Auto Memory** | Patterns Claude should learn from repetition — don't write these by hand, let Claude accumulate them | Claude notices you always reject a certain test pattern and remembers to avoid it |
+
+> **Golden rule:** if you've corrected Claude on the *same* thing twice, write it down somewhere in this hierarchy. Don't rely on Auto Memory to catch everything on its own — for anything critical, explicitly say "remember that …".
+
+### Lazy Loading
+
+None of this is free-loaded in full. **Skills** (Day 3) only load their full body when actually invoked — their one-line description is the only thing resident at all times. **MCP tool definitions** (Day 4) only consume context for servers you've actually connected. This is why a lean `CLAUDE.md` plus on-demand skills/MCP beats one giant file that tries to explain everything up front.
+
+---
+
+## Skills & Agents — Day 2 Status
+
+Still none built — today's artifact (`CLAUDE.md` + rules) **is the foundation** every skill (Day 3), MCP tool (Day 4), and subagent (Day 5) will assume already exists. A subagent that doesn't know your conventions because `CLAUDE.md` is missing will silently reproduce whatever bad pattern it finds first.
+
+---
+
+## Token Efficiency — Deep Dive (this IS the token efficiency day)
+
+- [**CLAUDE.md**](http://CLAUDE.md)** is resident cost, every single session.** A bloated 3,000-line `CLAUDE.md` taxes every future session whether it's relevant to today's task or not. Keep it short and high-signal; push anything path-specific into `.claude/rules/` so it only loads when relevant.
+- **`/compact`**** beats ****`/clear`**** for cost when you're mid-task** — re-explaining decisions from scratch after a `/clear` costs more tokens than a good compact summary would have.
+- **Auto Memory only loads its first \~200 lines of ****`MEMORY.md`****.** If it's ballooned past that, older learned patterns silently stop loading — periodically review and prune it via `/memory`.
+- **Don't duplicate between **[**CLAUDE.md**](http://CLAUDE.md)** and Auto Memory.** If it's a firm rule, it belongs in `CLAUDE.md` once. Letting Auto Memory also "learn" the same rule wastes space maintaining two copies of the same fact.
+- **Disable Auto Memory in CI / non-interactive runs** (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) — automated pipelines don't benefit from accumulating notes and it's pure token overhead.
+
+---
+
+## Common Pitfalls
+
+| Pitfall | Fix |
+| --- | --- |
+| `CLAUDE.md` becomes a giant wiki dump | Keep it to facts that change behavior every session; push the rest to `.claude/rules/` or plain docs |
+| Writing vague rules ("format code properly") | Be concrete: "use 2-space indentation", "named exports only" |
+| Running `/clear` mid-task and losing key decisions | Save to [CLAUDE.md/Auto](http://CLAUDE.md/Auto) Memory first, or use `/compact` instead |
+| Assuming Auto Memory catches everything automatically | Explicitly say "remember that…" for anything critical — don't rely on inference |
+| Team members maintaining conflicting personal rules in the shared `CLAUDE.md` | Personal preferences go in `CLAUDE.local.md` (gitignored) or user memory, not project `CLAUDE.md` |
+
+---
+
+## Official Docs Referenced
+
+- Memory: [https://code.claude.com/docs/en/memory](https://code.claude.com/docs/en/memory)
+- Commands: [https://code.claude.com/docs/en/commands](https://code.claude.com/docs/en/commands)
+
+---
+
+## Up Next
+
+**Day 3 — Automation with Skills:** now that Claude reliably knows your project's conventions (`CLAUDE.md`) without you re-explaining them, you'll package your own *repeated workflows* — not facts, but multi-step procedures — into reusable, lazy-loaded `SKILL.md` files that anyone on the team can invoke with a single slash command.
+
+<Section name="practical">
+
+## Practical Project — Build Your Project's Memory Foundation
+
+**Goal:** take a real repo (ideally the one you onboarded on Day 1) and give it durable, accurate memory — then prove it works by having Claude apply a rule to legacy code that predates the rule.
+
+### Steps
+
+1. **Generate the starter file.**
+   ```txt
+   /init
+   ```
+
+   
+   Claude scans the repo and writes a first-draft `CLAUDE.md` covering stack, structure, and conventions it detected.
+   
+2. **Audit what got loaded.**
+   ```txt
+   /memory
+   ```
+
+   
+   Confirm `CLAUDE.md` is listed and see its full path. This is also how you'll debug memory issues later.
+   
+3. **Write 2–4 canonical patterns by hand.** Don't let Claude guess — tell it the actual rules you want enforced. Be specific, not vague:
+   ```txt
+   Add to CLAUDE.md: All API routes must validate input with zod before 
+   touching the database. Use named exports only, no default exports. 
+   Run `npm run lint` before considering any task done.
+   ```
+4. **Migrate one piece of legacy code to match.** Find a file that violates a rule you just wrote (e.g. still uses a default export), and ask:
+   ```txt
+   find one file that violates our new export convention in CLAUDE.md 
+   and fix it to match
+   ```
+
+   
+   This proves the rule is actually being read and applied — not just sitting decoratively in a file.
+   
+5. **Split off anything personal.** If `/init` wrote something that's really just your preference (not the team's), move it:
+   ```txt
+   move my preference about verbose commit messages out of CLAUDE.md 
+   and into CLAUDE.local.md instead
+   ```
+6. **Check the cost.** Run `/context` again and note how many tokens your new `CLAUDE.md` consumes. If it's bloated, ask Claude to tighten it:
+   ```txt
+   tighten CLAUDE.md — cut anything vague or redundant, keep only 
+   rules that change what you'd actually do
+   ```
+
+### What "done" looks like
+
+- `CLAUDE.md` exists, is committed to git, and `/memory` confirms it loads
+- At least one legacy file was actually migrated to follow a new rule (not just described — changed)
+- You've separated personal preferences into `CLAUDE.local.md`
+- You checked token cost with `/context` and it's lean, not bloated
+
+---
+
+## ✅ Daily Must-Dos Checklist
+
+---
+
+</Section>

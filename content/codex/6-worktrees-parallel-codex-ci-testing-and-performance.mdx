@@ -1,0 +1,380 @@
+---
+title: "Worktrees, Parallel Codex, CI, Testing & Performance"
+day: 6
+type: video
+order: 0
+videoId: ""
+status: draft
+quiz: [
+    {
+      "q": "What does a Git worktree isolate?",
+      "options": [
+        "All credentials and network access",
+        "Checked-out files and index on a separate branch",
+        "All Git objects"
+      ],
+      "answer": 1,
+      "explain": "worktrees share repository resources and do not enforce security isolation"
+    },
+    {
+      "q": "Why start both workers from one SHA?",
+      "options": [
+        "Reproducible baseline",
+        "Eliminate all conflicts",
+        "Disable review"
+      ],
+      "answer": 0,
+      "explain": "a common SHA makes review and integration reproducible; conflicts remain possible"
+    },
+    {
+      "q": "Why use npm ci in CI?",
+      "options": [
+        "Update dependencies automatically",
+        "Skip lockfile",
+        "Install according to the committed lockfile and fail on mismatch"
+      ],
+      "answer": 2,
+      "explain": "npm ci uses the lockfile and requires consistency with package.json"
+    },
+    {
+      "q": "What proves remote CI passed?",
+      "options": [
+        "YAML exists",
+        "An observed successful run for the relevant commit",
+        "Local lint passes"
+      ],
+      "answer": 1,
+      "explain": "remote execution evidence must correspond to the relevant commit"
+    },
+    {
+      "q": "How should performance changes be evaluated?",
+      "options": [
+        "Comparable before/after measurements",
+        "Agent confidence",
+        "A fabricated Lighthouse score"
+      ],
+      "answer": 0,
+      "explain": "controlled measurements distinguish actual improvement from speculation"
+    }
+  ]
+checklist: [
+    "Clean baseline SHA recorded",
+    "Two isolated worktrees and bounded prompts used",
+    "UI accessibility improvement verified",
+    "Deterministic API tests added or extended",
+    "Both worker commits reviewed and integrated",
+    "Lint, tests and build results recorded",
+    "CI workflow reviewed; remote status recorded accurately",
+    "Performance and accessibility evidence recorded",
+    "Worktrees safely removed or retained with reason",
+    "Quiz passed and learning evidence committed"
+  ]
+---
+&lt;table-of-contents />
+
+Create isolated worktrees from one reviewed SHA; delegate non-overlapping tasks; establish deterministic API contract tests; integrate changes sequentially; configure least-privilege CI; measure accessibility and performance; document evidence and limitations. Pass: 4/5 quiz and practical evidence.
+
+## Architecture and concurrency
+
+*Figure: Isolated worker branches and controlled integration*
+
+```mermaid
+flowchart TD
+ A[Reviewed Day 5 SHA] --> B[UI accessibility worktree]
+ A --> C[API tests worktree]
+ B --> D[Review UI commit]
+ C --> E[Review test commit]
+ D --> F[Integration branch]
+ E --> F
+ F --> G[Lint test build]
+ G --> H{All gates pass}
+ H -->|Yes| I[Pull request]
+ H -->|No| J[Investigate and retest]
+ J --> G
+```
+
+**Text alternative:** Two workers start from the same commit in separate directories and branches. Each produces a reviewed commit. The human merges them sequentially into an integration branch, runs all checks, and opens a PR only when ready.
+
+Worktrees isolate checked-out files and indexes, not credentials, Git object storage, network access, or all shared resources. Separate ports and test data; do not run concurrent package installs in the same directory. Parallelism helps independent work but can increase token usage, merge costs and duplicated investigation.
+
+## Freeze baseline and create worktrees
+
+Run in the existing repository using a POSIX shell (macOS/Linux/WSL). Stop if dirty; review and commit intended work first. Do not reset or discard files.
+
+```bash
+cd codex-lab/task-board
+git status --short
+git branch --show-current
+git log -3 --oneline
+codex --version
+node --version
+npm --version
+```
+
+After confirming a clean Day 5 baseline:
+
+```bash
+BASE=$(git rev-parse HEAD)
+git switch -c integration/day06
+git worktree add -b feature/day06-ui ../task-board-ui "$BASE"
+git worktree add -b test/day06-api ../task-board-tests "$BASE"
+git worktree list
+```
+
+Use unique branch names and paths if these already exist. Record BASE in docs/learning/`day06.md` after integration. Open each directory separately in VS Code using code ../task-board-ui and code ../task-board-tests, or use File > Open Folder. Verify pwd, branch and SHA in each session. Run npm ci in each worktree if package-lock.json exists; if not, resolve lockfile policy before proceeding. Never copy node\_modules between worktrees.
+
+## Worker A — UI accessibility and regression
+
+Day 3 already implemented search and filtering; do not rebuild it. Inspect actual UI and improve accessible labels, clear filters, empty-state announcement and keyboard focus. Scope: existing UI components and UI-specific tests only. Do not edit API, shared domain, dependencies or CI. If a shared change is necessary, stop and escalate.
+
+```txt
+Read AGENTS.md and inspect the Day 3 search/filter UI.
+Confirm pwd, branch and baseline SHA.
+Use $plan-feature to propose a minimal accessibility improvement.
+Preserve case-insensitive combined filters, CRUD and localStorage.
+Provide accessible names, keyboard operation, visible focus and
+appropriate empty-state feedback. Do not rebuild existing features.
+Do not edit API, shared domain, package files or CI.
+Wait for approval; then implement, run configured checks and report
+actual results and pending manual browser checks. Do not commit.
+```
+
+Manual exercise: Tab through controls; use keyboard to select status and clear search; check visible focus and accessible names in DevTools; search for a nonexistent task; edit a filtered task and refresh. Confirm no task loss. Use existing test tooling where available. Human reviews diff and commits intended files.
+
+## Worker B — deterministic API tests
+
+Scope: API tests, test configuration and package files only if approved. Inspect Day 5 test coverage first; extend rather than duplicate. Use existing runner where possible. If absent, propose a compatible runner (e.g. Vitest), explain dependencies and obtain approval before installation. For route-handler unit tests use Request objects and isolated store fixtures; for HTTP integration tests start a dedicated local server and reset state between cases. Do not use production data.
+
+```txt
+Read AGENTS.md. Confirm pwd, branch and baseline SHA.
+Inspect package.json, lockfile, API route and Day 5 tests.
+Plan deterministic API contract tests using existing tooling.
+Cover valid GET/POST, malformed JSON, blank/oversized title,
+invalid status, unknown/server-owned fields, wrong media type,
+actual streamed byte limit, capacity and no mutation on failure.
+Use isolated fixtures or a fresh dedicated local server.
+Do not edit UI or shared domain. If a source seam or new dependency
+is required, explain why and wait for approval.
+Implement approved tests, run them, report actual exit codes.
+Do not commit or claim unexecuted checks passed.
+```
+
+If no runner exists, after approval and compatibility review, an example installation is npm install -D vitest; add a non-watch test script such as vitest run and appropriate config. Verify Node/Next.js compatibility and aliases. Never silently skip missing tests.
+
+| Case | Expected |
+| --- | --- |
+| GET /api/tasks | 200 and documented response |
+| Valid POST | 201, server UUID/timestamps |
+| Blank or 121-character title | 400 |
+| Invalid status or unknown field | 400 |
+| Malformed JSON | 400 |
+| Non-JSON content type | 415 |
+| Actual body over 16 KiB | 413 |
+| 101st task in fresh 100-capacity store | 409 |
+| Rejected write | Task count unchanged |
+
+For capacity tests isolate state; do not depend on order or reuse a dirty server. Test the actual byte limit without relying on Content-Length. Use synthetic fixtures. If Day 5 changed the contract, reconcile expected values with documented requirements before changing assertions.
+
+## Local HTTP smoke exercise
+
+Start the tests worktree server on a dedicated port, if free.
+
+```bash
+npm run dev -- --port 3002
+```
+
+In another terminal:
+
+```bash
+BASE_URL=http://localhost:3002
+curl -i "$BASE_URL/api/tasks"
+curl -i -X POST "$BASE_URL/api/tasks" -H 'Content-Type: application/json' -d '{"title":"CI smoke","status":"todo"}'
+curl -i -X POST "$BASE_URL/api/tasks" -H 'Content-Type: application/json' -d '{"title":" ","status":"todo"}'
+curl -i -X POST "$BASE_URL/api/tasks" -H 'Content-Type: application/json' -d '{'
+```
+
+Expected 200, 201, 400, 400. Record actual statuses and body; curl -i alone does not fail on HTTP error. Stop the server with Ctrl-C. UI worker may use port 3001. Existing browser storage is origin-specific; use synthetic tasks on the alternate port.
+
+## Review and integrate
+
+Each worker runs configured checks and git diff --check; human stages only reviewed files and commits. Return to the original repository.
+
+```bash
+git status --short
+git branch --show-current
+git log --oneline integration/day06..feature/day06-ui
+git log --oneline integration/day06..test/day06-api
+git diff integration/day06...feature/day06-ui
+git diff integration/day06...test/day06-api
+```
+
+Confirm branch is integration/day06 and clean. Merge one at a time.
+
+```bash
+git merge --no-ff feature/day06-ui
+git merge --no-ff test/day06-api
+npm ci
+npm run lint
+npm test
+npm run build
+git diff --check
+git status --short
+```
+
+Use the exact non-watch test script configured by Worker B if different. If merge conflicts, stop; inspect git status and conflict markers, resolve with both contracts in mind, stage and complete merge. If abandoning an in-progress merge, git merge --abort is appropriate only after checking state. Never blindly accept ours/theirs. A clean merge is not proof of semantic compatibility.
+
+## CI architecture and quality gates
+
+```mermaid
+flowchart LR
+ A[PR or default branch push] --> B[Checkout]
+ B --> C[Node and npm ci]
+ C --> D[Lint]
+ D --> E[Deterministic tests]
+ E --> F[Production build]
+ F --> G[Required check]
+```
+
+**Text alternative:** A fresh runner checks out the commit, installs locked dependencies, runs lint, tests and build in sequence. A failure blocks the quality gate. Branch protection must be configured separately.
+
+Create .github/workflows/ci.yml after integration. Example assumes Node 22 is compatible with the project and npm test is non-watch; match actual project runtime and scripts. Action major tags below are illustrative; for production pin reviewed full commit SHAs from official repositories. No deployment or secrets required.
+
+```yaml
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+```
+
+Replace main with actual default branch. Verify action versions and Node support against official docs before use. Do not use pull\_request\_target to execute untrusted PR code. Avoid secrets, write permissions and untrusted expression interpolation in shell commands. Review dependency lifecycle scripts. Configure required status checks in GitHub if authorized; local YAML is not proof of a successful remote run.
+
+## Codex CI prompt
+
+```txt
+Read AGENTS.md, package.json, lockfile and existing CI.
+Create a minimal GitHub Actions quality workflow for PRs and
+pushes to the actual default branch. Use project-compatible Node,
+npm ci, lint, exact non-watch tests and build.
+Use read-only contents permission, no persisted checkout credentials,
+no secrets, no deployment, bounded timeout.
+Explain action pinning and untrusted PR risks.
+Do not use pull_request_target or silently skip tests.
+Run local checks; report actual results and remote CI as pending
+unless a real run was inspected. Do not push or change repo settings.
+```
+
+## Performance and accessibility lab
+
+Use production build rather than dev mode for timing. Start npm run start -- --port 3003 after a successful build. Use synthetic task sets of 10, 100 and 500 via a test fixture or approved local-only setup; do not overwrite existing data. The 100-task server cap remains unchanged; larger sets are UI-only fixtures. Record browser version, hardware, viewport, dataset, build SHA and throttling. Use DevTools Performance and Network; perform three comparable runs and record median initial load and search interaction duration. Inspect React rendering and long tasks. Lighthouse optional: record actual report, never invent scores. Lab timings are not field Core Web Vitals.
+
+| Metric | Before | After | Evidence |
+| --- | --- | --- | --- |
+| Initial load | Pending | Pending | Network/Performance trace |
+| Search interaction | Pending | Pending | Performance trace |
+| Keyboard navigation | Pending | Pending | Manual notes |
+| Responsive layout | Pending | Pending | Screenshots |
+
+```txt
+Inspect my recorded profiling trace and dataset.
+Identify one evidence-backed bottleneck, if any.
+Propose the smallest change and explain tradeoffs.
+Do not optimize speculatively or add dependencies.
+Preserve behavior and accessibility. Wait for approval.
+Compare before/after under identical conditions and report
+actual measurements; if no improvement, recommend reverting.
+```
+
+## Security, isolation and troubleshooting
+
+| Problem | Action |
+| --- | --- |
+| Branch already checked out | Use unique branch; inspect git worktree list |
+| Port in use | Choose distinct free port and update test base URL |
+| npm ci fails | Check lockfile/runtime mismatch; do not delete lockfile blindly |
+| Tests flaky | Isolate state, fixtures and server lifecycle |
+| Merge conflict | Inspect both changes; resolve and rerun all gates |
+| CI differs from local | Compare Node/npm versions, environment and exact commands |
+| CI cannot run | Record pending; local checks are not remote evidence |
+| Agent exceeds scope | Stop, inspect diff, restore only reviewed unintended edits |
+| Performance regression | Reproduce with identical fixture and revert or fix |
+
+Worktrees are not sandboxes. Use least privilege, approved local commands, no secrets in prompts/logs, and no production endpoints. Limit parallel tasks to independent scopes; coordinate shared contracts before implementation. Reuse skills and concise handoff summaries rather than duplicating full context.
+
+## Business use case — observability delivery
+
+For GlobalSRE, one worker can implement a dashboard while another tests collector configuration against a frozen contract. Separate branches, synthetic telemetry, independent review and CI validation prevent accidental overlap. Shared schema changes require lead approval. Never send customer telemetry or credentials to unapproved tools. Measure lead time, review rework, CI failures and escaped defects, not just agent throughput. This is a proposed workflow, not a deployed integration.
+
+## Final verification and cleanup
+
+```txt
+Use $verify-nextjs on integration/day06.
+Inspect both worker commits and the CI workflow.
+Run configured lint, non-watch tests and build.
+Check scope, regression evidence, security and unresolved risks.
+Report exact commands and exit codes, pending manual checks,
+and whether remote CI was actually inspected. Do not edit or push.
+```
+
+Record evidence in docs/learning/`day06.md`. Review and commit CI and evidence files explicitly. Check both worktrees are clean and commits reachable from integration before removal.
+
+```bash
+git -C ../task-board-ui status --short
+git -C ../task-board-tests status --short
+git merge-base --is-ancestor feature/day06-ui HEAD
+git merge-base --is-ancestor test/day06-api HEAD
+git worktree list
+```
+
+Only if both status outputs are empty and both ancestor checks exit 0:
+
+```bash
+git worktree remove ../task-board-ui
+git worktree remove ../task-board-tests
+git worktree list
+```
+
+Do not force removal. If a GitHub remote exists and you approve publishing, push the integration branch and open a PR; inspect the actual Actions run. Do not push directly to protected main. If no remote, retain local CI config and mark remote verification pending.
+
+## LMS metadata and references
+
+Lesson ID: codex-eng-06; version: 1.0; prerequisite: codex-eng-05; modality: practical lab; estimated minutes: 150; assessment: five MCQs, 80% pass plus practical checklist. Evidence: baseline and worker SHAs, prompts, reviewed diffs, command/exit logs, test report, CI workflow and run URL if available, profiling traces, manual checks, risk register and final integration SHA. Store only sanitized evidence. Instructor review required; no automatic grading or learner tracking in ordinary Notion content.
+
+References: [Git worktree](https://git-scm.com/docs/git-worktree), [GitHub Actions](https://docs.github.com/en/actions), [npm ci](https://docs.npmjs.com/cli/commands/npm-ci), [Codex](https://developers.openai.com/codex), [Chrome DevTools Performance](https://developer.chrome.com/docs/devtools/performance/), [Vitest](https://vitest.dev/).
+
+Next: Day 7 production engineering capstone, threat model, release readiness and handoff. The unauthenticated in-memory API remains local-only; do not treat this lab as production-ready. No application code or tests were executed in preparing this lesson.
+
+<Section name="practical">
+
+## Completion checklist and timetable
+
+| Activity | Minutes |
+| --- | --- |
+| Concepts and setup | 20 |
+| Parallel implementation | 45 |
+| Review and integration | 25 |
+| CI and tests | 25 |
+| Performance and accessibility | 25 |
+| Assessment and evidence | 10 |
+
+Total: 150 minutes.
+
+</Section>
