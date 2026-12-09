@@ -33,9 +33,9 @@ Five steps per day, stored per member in `cohort.step_progress` (migration 006):
 - `lib/cohort.ts` cohort facts, `lib/auth.ts` sessions, `lib/applications.ts` apply/accept/pay, `lib/email*.ts` Resend.
 
 ## Content
-Lessons: `content/<course>/<n>-<slug>.mdx`, assets in `content/<course>/assets/`. Front matter: `title, day, type, order, videoId, status (draft|published), objectives, quiz[{q,options,answer,explain}], passScore, checklist, github, assets[{title,file,kind,description}]`.
-Status: Codex Days 1-7 and Claude Code Days 1-7 imported from Notion, all `status: draft`, each with a 5-question quiz. Codex Days 1-6 quizzes came from Notion; Claude Code Days 1-7 and Codex Day 7 quizzes were written by Claude from the lesson text and need human review. Prompt packs exist for Codex Days 1-7 and Claude Code Days 1, 3, 5, 6. Marketing and Scalable Engineering have no Notion content yet. Imports were not diffed against Notion; images are not imported; Mermaid stays as code.
-Do not mark anything `published` without the user's say-so.
+Lessons: `content/<course>/<n>-<slug>.mdx`, assets in `content/<course>/assets/`. Front matter: `title, day, type, order, videoId, status (draft|ready), objectives, quiz[{q,options,answer,explain}], passScore, checklist, github, assets[{title,file,kind,description}]`.
+Status: Codex Days 1-7 and Claude Code Days 1-7 imported from Notion, all now `status: ready` (published 2026-12-09), each with a 5-question quiz. Codex Days 1-6 quizzes came from Notion; Claude Code Days 1-7 and Codex Day 7 quizzes were written by Claude from the lesson text and need human review. Prompt packs exist for Codex Days 1-7 and Claude Code Days 1, 3, 5, 6. Marketing and Scalable Engineering have no Notion content yet. Imports were not diffed against Notion; images are not imported; Mermaid stays as code.
+Do not mark new content `ready` without the user's say-so.
 
 ## GitHub
 Repo `aipe-labs-org1/aipe-landing-lms`, work branch `lms-daily-steps`, PR #41 (unmerged), base `main`. Epic #4, launch tracker #17, Notion import #40, Slack/onboarding automation #31. Update issues as work lands.
