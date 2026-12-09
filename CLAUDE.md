@@ -18,7 +18,7 @@ Next.js 16 App Router, React 19 (server actions, `useActionState`), TypeScript, 
 ## Secrets and environments
 - `.env.local` is the local DB. `.env.production.local` holds production values and is git-ignored (`.env*`). Never print, log or commit secret values; to check a URL, print only host and port.
 - Vercel marks `DATABASE_URL` sensitive, so `vercel env pull` returns a masked value.
-- `PLACEHOLDER_VIDEO_ID` (e.g. `youtube:<id>`) is shown for every lesson without its own `videoId`.
+- `PLACEHOLDER_VIDEO_ID` is shown for every lesson without its own `videoId`. Set to `youtube:fl1DSmwQKKY` (official "What is Claude Code?" video) on Vercel production and preview and in `.env.local`; replace per lesson as real videos arrive.
 - Production changes (migrations, env vars, deploys) need the user's go-ahead each time. Migration 006 was applied to production on 2026-12-09 at the user's request.
 
 ## Daily lesson model
@@ -41,7 +41,7 @@ Do not mark anything `published` without the user's say-so.
 Repo `aipe-labs-org1/aipe-landing-lms`, work branch `lms-daily-steps`, PR #41 (unmerged), base `main`. Epic #4, launch tracker #17, Notion import #40, Slack/onboarding automation #31. Update issues as work lands.
 
 ## Open items (update as they close)
-- Real videos (placeholder var exists, no ID set); PDFs, skills, templates (user will provide later); human review and publishing of drafts; phone-layout and keyboard check; instructors and `learn` metadata in `course.json`; Razorpay webhook URL, DMARC, `www` redirect, #31 Slack automation, #1 dates, #12, #10, #20, #5.
+- Real videos (all lessons currently show the placeholder); PDFs, skills, templates (user will provide later); human review and publishing of drafts; phone-layout and keyboard check; instructors and `learn` metadata in `course.json`; Razorpay webhook URL, DMARC, `www` redirect, #31 Slack automation, #1 dates, #12, #10, #20, #5.
 
 ## Working notes
 - The user dislikes repeated questions. If an input truly blocks the work, ask once and say exactly what is needed; otherwise pick a sensible default, state it, and continue.
