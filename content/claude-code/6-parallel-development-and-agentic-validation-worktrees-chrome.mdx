@@ -1,0 +1,327 @@
+---
+title: "Parallel Development & Agentic Validation: Worktrees + /chrome"
+day: 6
+type: video
+order: 0
+videoId: ""
+status: draft
+quiz: [
+  {
+    "q": "What does a git worktree give each session?",
+    "options": [
+      "A shared working directory",
+      "Its own isolated copy of files on its own branch",
+      "A separate repository",
+      "A container"
+    ],
+    "answer": 1,
+    "explain": "Worktrees isolate files across sessions."
+  },
+  {
+    "q": "How many parallel sessions does the lesson suggest staying within?",
+    "options": [
+      "1",
+      "3-5",
+      "10-20",
+      "Unlimited"
+    ],
+    "answer": 1,
+    "explain": "Beyond ~5, supervision overhead outweighs the gain."
+  },
+  {
+    "q": "Which file brings .env secrets into new worktrees?",
+    "options": [
+      ".gitignore",
+      ".worktreeinclude",
+      ".env.example",
+      "CLAUDE.md"
+    ],
+    "answer": 1,
+    "explain": "Secrets do not carry into new worktrees by default."
+  },
+  {
+    "q": "Why run a /chrome check after a merge?",
+    "options": [
+      "Git merges always break UI",
+      "A clean merge does not prove the app works",
+      "Chrome resolves conflicts",
+      "It is required by git"
+    ],
+    "answer": 1,
+    "explain": "Verify visually after merging."
+  },
+  {
+    "q": "How do worktrees differ from subagents?",
+    "options": [
+      "They are the same",
+      "Subagents isolate context in one session; worktrees isolate files across sessions",
+      "Worktrees are cheaper",
+      "Subagents isolate files"
+    ],
+    "answer": 1,
+    "explain": "They solve different problems."
+  }
+]
+objectives: [
+    "Explain what a git worktree is and why it solves a different problem than subagents",
+    "Spin up multiple isolated Claude Code sessions with `claude --worktree`",
+    "Run a real multi-agent build across separate terminals without file collisions",
+    "Merge worktree branches back together and resolve a real conflict",
+    "Use `/chrome` to visually validate the merged result"
+  ]
+checklist: [
+    "Can explain the difference between worktree isolation (Day 6) and subagent isolation (Day 5) in one sentence",
+    "Ran at least 2 Claude Code sessions in parallel worktrees simultaneously",
+    "Set up a shared `CLAUDE.md` that all parallel sessions followed consistently",
+    "Merged worktree branches back to main, resolving at least one real conflict",
+    "Used `/chrome` to visually confirm the merged result actually works",
+    "Cleaned up finished worktrees"
+  ]
+assets: [
+    {
+      "title": "Prompt pack",
+      "file": "day-6-prompts.md",
+      "kind": "prompt",
+      "description": "3 prompts from today's lesson"
+    }
+  ]
+---
+By the end of today you will be able to:
+
+---
+
+## What a Git Worktree Actually Is
+
+A **git worktree** is a separate working directory with its own files and branch, sharing the same repository history and remote as your main checkout. Two Claude Code sessions, each pointed at its own worktree, can edit, run tests, and commit **independently** — nothing collides because nothing overlaps on disk.
+
+```mermaid
+flowchart TB
+    REPO[(Shared Git History\n+ Remote)]
+    REPO --> W1["Worktree: feature-auth\nSeparate directory\nBranch: worktree-feature-auth"]
+    REPO --> W2["Worktree: bugfix-123\nSeparate directory\nBranch: worktree-bugfix-123"]
+    REPO --> MAIN["Main checkout\nyour original directory"]
+    W1 --> C1[Claude Code\nSession 1]
+    W2 --> C2[Claude Code\nSession 2]
+    MAIN --> C3[Claude Code\nSession 3 or you, manually]
+
+    style REPO fill:#E8E8E8
+    style W1 fill:#C9E7FF
+    style W2 fill:#D6F5D6
+    style MAIN fill:#FFE8B3
+```
+
+**This solves a different problem than Day 5's subagents.** Subagents isolate *context* within one session. Worktrees isolate *files on disk* across separate sessions — so one session can build a feature while a second fixes a bug, with zero risk of one session's edits stomping the other's.
+
+> 💡 **For non-technical readers:** imagine three people editing the same shared Google Doc at once versus three people each working in their own copy of the document, then merging changes at the end. Worktrees are the second approach — no one accidentally overwrites someone else's paragraph mid-edit.
+
+---
+
+## Using Worktrees with Claude Code (Actionable Steps)
+
+### Start an isolated session
+
+```bash
+claude --worktree feature-auth
+```
+
+(`-w` also works.) This creates a worktree at `.claude/worktrees/feature-auth/` on a new `worktree-feature-auth` branch, and opens Claude Code inside it automatically.
+
+### Run several in parallel
+
+Open separate terminal tabs/panes:
+
+```bash
+
+claude --worktree backend
+# Terminal 2
+claude --worktree frontend
+# Terminal 3
+claude --worktree tests
+```
+
+### Other useful forms
+
+```bash
+claude --worktree                # omit the name, Claude generates one (e.g. "bright-running-fox")
+claude --worktree "#1234"        # branch straight from a pull request (fetches pull/1234/head)
+```
+
+### Bring your secrets along
+
+A worktree is a fresh checkout — gitignored files like `.env` won't be there by default. Add a `.worktreeinclude` file (gitignore syntax) to your repo root:
+
+```txt
+.env
+.env.local
+config/secrets.json
+```
+
+### Cleanup
+
+On exit, if a worktree session made **no changes**, Claude Code removes the worktree and branch automatically. If it has commits, you'll be asked whether to keep or remove it. Manually created worktrees aren't auto-cleaned — remove those yourself:
+
+```bash
+git worktree remove ../project-feature-a
+```
+
+---
+
+## Managing a Team of Claudes
+
+With worktrees isolating the files, running several sessions is mostly a matter of **planning the split before you distribute the work** — uncoordinated parallel sessions without a plan don't buy you much.
+
+```mermaid
+flowchart LR
+    P["1. Plan in main session\n(Shift+Tab → /plan)\nDecompose the full scope"] --> D["2. Distribute\nOne worktree per\nindependent slice"]
+    D --> T1["Terminal 1: Backend\nclaude --worktree backend"]
+    D --> T2["Terminal 2: Frontend\nclaude --worktree frontend"]
+    D --> T3["Terminal 3: Tests\nclaude --worktree tests"]
+    T1 --> M["3. Merge\ngit merge each branch\nback to main"]
+    T2 --> M
+    T3 --> M
+    M --> V["4. Verify\n/chrome visual check"]
+
+    style P fill:#FFE8B3
+    style D fill:#C9E7FF
+    style T1 fill:#D6F5D6
+    style T2 fill:#D6F5D6
+    style T3 fill:#D6F5D6
+    style M fill:#E3D9F7
+    style V fill:#FCE4D6
+```
+
+**A shared ****`CLAUDE.md`**** is what keeps these sessions consistent** with each other — same stack, same port conventions, same API contract — without each session having to independently rediscover the rules (this is Day 2 paying off directly).
+
+---
+
+## `/chrome` in Parallel Workflows — Automated Visual Regression
+
+From Day 4, you know `/chrome` gives Claude a real browser. In parallel workflows, use it as the **verification step after a merge**, not just during single-session debugging:
+
+```txt
+/chrome open localhost:5173, screenshot the login page and the dashboard, 
+and compare against what they looked like before this merge — flag any 
+visual regression
+```
+
+Because each worktree can run its own dev server on its own port, you can also validate **before** merging — e.g. have the frontend worktree's Claude screenshot its own build in isolation before you ever merge it into main.
+
+---
+
+## Merging Worktree Branches (and Resolving Real Conflicts)
+
+Worktrees don't merge themselves — that's a deliberate step where you (or Claude, supervised) bring the parallel work back together.
+
+```bash
+# from your main checkout
+git merge worktree-backend
+git merge worktree-frontend
+git merge worktree-tests
+```
+
+When a real conflict happens (e.g. two branches both touched `package.json`), don't just resolve it blindly — have Claude explain the conflict first:
+
+```txt
+we have a merge conflict in package.json between worktree-backend and 
+worktree-frontend — explain what each branch changed and why, then 
+propose a resolution that keeps both sets of dependencies
+```
+
+---
+
+## Skills & Agents — Day 6 Status
+
+**Skill/Agent seed:** a merge-and-verify skill combining the git merge sequence + `/chrome` validation from Section 6 — package it if you expect to run this multi-worktree pattern again (e.g. `/ship-parallel-feature`). Consider pairing it with the `security-reviewer` subagent from Day 5 as a pre-merge gate.
+
+---
+
+## Token Efficiency — Day 6 Notes
+
+- **Isolated worktrees mean isolated, smaller contexts per session** — a backend-only session never has to read frontend files (or vice versa), which is strictly cheaper than one giant session trying to hold the entire full-stack app in context at once.
+- **A bloated main-session **[**CLAUDE.md**](http://CLAUDE.md)** taxes every worktree session too**, since each worktree still loads it. Keep it lean (Day 2 principle) — it now multiplies across N parallel sessions instead of just one.
+- **Don't run more parallel sessions than you can actually supervise.** Boris Cherny's tip caps it at 3–5 — beyond that, review burden and coordination overhead usually outweigh the parallelism gained.
+- **Plan the decomposition before distributing.** Sessions that start without clear scope tend to explore redundantly or step outside their lane, burning tokens re-discovering boundaries that a 2-minute planning step would have made explicit.
+- **Clean up worktrees you're done with.** Abandoned worktrees don't cost tokens directly, but they accumulate disk/context confusion ("which worktree was I in?") that leads to wasted turns later.
+
+---
+
+## Common Pitfalls
+
+| Pitfall | Fix |
+| --- | --- |
+| Launching parallel sessions with no upfront plan | Decompose and scope in plan mode first — distribute only after the split is clear |
+| Forgetting `.env`/secrets don't carry into new worktrees | Add a `.worktreeinclude` file before you need it |
+| Running more than \~5 parallel sessions | Supervision overhead outweighs the parallelism gained — stay in the 3–5 range |
+| Merging without understanding the conflict | Have Claude explain what each branch changed before resolving, don't blindly accept one side |
+| Trusting the merge without visual verification | Always run a `/chrome` check post-merge — a clean `git merge` doesn't mean the app actually works |
+| Treating worktrees and subagents as interchangeable | They solve different problems — subagents isolate context in one session; worktrees isolate files across sessions |
+
+---
+
+## Official Docs Referenced
+
+- Worktrees: [https://code.claude.com/docs/en/worktrees](https://code.claude.com/docs/en/worktrees)
+- Claude Code + Chrome: [https://code.claude.com/docs/en/chrome](https://code.claude.com/docs/en/chrome)
+
+---
+
+## Up Next
+
+**Day 7 — Agentic Engineering at Scale (Capstone):** you now have every building block — context engineering, skills, MCP, subagents, and parallel worktrees. Tomorrow you'll learn the failure modes that show up once you're running this at real scale, the 5 Pillars framework for avoiding them, and you'll ship a capstone project that puts everything from this course together.
+
+<Section name="practical">
+
+## Practical Project — Build a Full-Stack App in Parallel
+
+**Goal:** decompose a full-stack app into independent tasks, build them simultaneously in separate worktrees, merge them, and validate the result visually.
+
+### Steps
+
+1. **Set up shared ground rules first**, in your main checkout's `CLAUDE.md`:
+   ```txt
+   add to CLAUDE.md: stack is Express + Vite + Playwright. Backend runs on 
+   port 4000, frontend on 5173. API contract: REST, all responses wrapped 
+   as { data, error }. All three worktrees must follow this.
+   ```
+2. **Plan the decomposition in the main session** (plan mode, from Day 1):
+   ```txt
+   /plan decompose "user auth feature" into 3 independent parallel 
+   workstreams: backend API, frontend UI, and end-to-end tests
+   ```
+3. **Launch three worktrees, one per workstream:**
+   ```bash
+   claude --worktree backend    # Terminal 1
+   claude --worktree frontend   # Terminal 2
+   claude --worktree tests      # Terminal 3
+   ```
+4. **Give each session its specific, scoped task:**
+   - Backend: "build REST + WebSocket endpoints for login/logout/session per `CLAUDE.md`'s API contract"
+   - Frontend: "build the login/dashboard UI in React + Vite, calling the endpoints described in `CLAUDE.md`"
+   - Tests: "write Playwright end-to-end tests for the login flow, assuming the contract in `CLAUDE.md`"
+5. **Merge back to main, resolving at least one real conflict** as you go (Section 5 above).
+6. **Validate the merged app with ****`/chrome`****:**
+   ```txt
+   /chrome open localhost:5173, log in with test credentials, and confirm 
+   the dashboard loads with no console errors
+   ```
+7. **Clean up finished worktrees:**
+   ```bash
+   git worktree remove ../project-backend
+   git worktree remove ../project-frontend
+   git worktree remove ../project-tests
+   ```
+
+### What "done" looks like
+
+- 3 worktrees ran genuinely in parallel (not sequentially) with zero file collisions
+- At least one real merge conflict occurred and was resolved with Claude's help — not avoided
+- `/chrome` confirmed the merged app actually renders and functions
+- Worktrees are cleaned up, main branch reflects the merged, working feature
+
+---
+
+## ✅ Daily Must-Dos Checklist
+
+---
+
+</Section>

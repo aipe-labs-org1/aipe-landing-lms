@@ -1,0 +1,295 @@
+---
+title: "Agentic Engineering at Scale: The 5 Pillars + Capstone"
+day: 7
+type: video
+order: 0
+videoId: ""
+status: draft
+quiz: [
+  {
+    "q": "Which is NOT one of the five pillars?",
+    "options": [
+      "Context Engineering",
+      "Agentic Validation",
+      "Manual Code Review",
+      "Compound Engineering"
+    ],
+    "answer": 2,
+    "explain": "The pillars are context engineering, validation, tooling, codebase and compound engineering."
+  },
+  {
+    "q": "What does Compound Engineering mean?",
+    "options": [
+      "Writing larger commits",
+      "Every rule, skill and hook keeps paying off on future sessions and teammates",
+      "Using more models",
+      "Merging many branches"
+    ],
+    "answer": 1,
+    "explain": "Reusable assets accumulate value."
+  },
+  {
+    "q": "Which is the primary agentic validation signal in the codebase audit?",
+    "options": [
+      "Long README",
+      "Automated tests an agent can run and trust",
+      "Many branches",
+      "Large CLAUDE.md"
+    ],
+    "answer": 1,
+    "explain": "Tests let agents verify their own work."
+  },
+  {
+    "q": "For work spanning multiple context windows you should...",
+    "options": [
+      "Rely on conversation memory",
+      "Write a progress file and feature list",
+      "Avoid long tasks",
+      "Use bypassPermissions"
+    ],
+    "answer": 1,
+    "explain": "Progress files carry state across sessions."
+  },
+  {
+    "q": "What does an AI-ready codebase need for conventions?",
+    "options": [
+      "Tribal knowledge",
+      "Consistent, documented patterns",
+      "Many exceptions",
+      "No docs"
+    ],
+    "answer": 1,
+    "explain": "Agents pattern-match on what exists, so inconsistency compounds errors."
+  }
+]
+objectives: [
+    "Name the failure modes that show up once agentic coding moves from \"me, occasionally\" to \"my team, constantly\"",
+    "Explain the initializer-agent / coding-agent harness pattern for tasks longer than one context window",
+    "Audit a codebase for AI-readiness",
+    "Ship a capstone project that uses every tool from this course together",
+    "Walk away with a durable, personal definition of \"agentic engineering\""
+  ]
+checklist: [
+    "Can name all 6 scale-failure modes without looking them up",
+    "Can explain the initializer-agent / coding-agent harness pattern in your own words",
+    "Ran the AI-readiness audit against a real repo",
+    "Shipped a real capstone project representing all 5 pillars",
+    "Documented what you built so someone else (human or agent) could pick it up"
+  ]
+---
+> **Sources:** Anthropic's "Scaling Agentic Coding Across Your Organization" (`resources.anthropic.com`), "Effective Harnesses for Long-Running Agents" (Nov 2025) and "Harness Design for Long-Running Application Development" (Mar 2026), both from [anthropic.com/engineering](http://anthropic.com/engineering), current as of July 2026. **Note on terminology:** "The 5 Pillars of Agentic Engineering" is ByteByteAI's own course framework, not an official Anthropic model — it's a genuinely useful way to organize what you've learned, and this page maps each pillar onto the real Anthropic engineering guidance and features from Days 1–6.
+
+By the end of today you will be able to:
+
+---
+
+## What Breaks at Scale
+
+Everything in Days 1–6 works cleanly in a single session, on a project you already know well. Scale that to a team, a large codebase, or months of continuous use, and new failure modes appear:
+
+```mermaid
+flowchart TB
+    CB[Context Bloat\nCLAUDE.md and memory\nfiles grow unchecked]
+    SE[Skill Explosion\nDozens of overlapping,\npoorly-scoped skills]
+    RB[Review Bottleneck\nHumans can't review\nAI output fast enough]
+    FP[Friction Points\nRepeated manual steps\nnobody automated]
+    EG[Evaluation Gaps\nNo reliable way to tell\nif output is actually correct]
+    YB[You-as-the-Bottleneck\nEvery agent still waits\non one person's approval]
+
+    CB & SE & RB & FP & EG & YB --> RESULT[Team adoption stalls,\nresults become inconsistent,\ntrust erodes]
+
+    style CB fill:#FFE8B3
+    style SE fill:#C9E7FF
+    style RB fill:#D6F5D6
+    style FP fill:#E3D9F7
+    style EG fill:#FFD6D6
+    style YB fill:#FCE4D6
+    style RESULT fill:#E8E8E8
+```
+
+These aren't hypothetical — Anthropic's own guidance for engineering organizations rolling out Claude Code at scale is explicit that **successful adoption is less about the tool and more about deliberately redesigning workflows, review processes, and how you measure engineering success.** Teams that bolt agentic coding onto unchanged processes see inconsistent results and adoption resistance; teams that redesign around it see compounding gains.
+
+---
+
+## The 5 Pillars — Mapped to What You Actually Built
+
+This is the organizing framework for everything in this course. Each pillar corresponds directly to a day you've already completed:
+
+```mermaid
+flowchart LR
+    P1["1. Context\nEngineering\n(Day 2)\nRight info,\nright time"]
+    P2["2. Agentic\nValidation\n(Day 4, 6)\nAgents verify\ntheir own work"]
+    P3["3. Agentic\nTooling\n(Day 3, 4)\nMCPs, skills,\nCLI automation"]
+    P4["4. Agentic\nCodebase\n(all days)\nCode written for\nAI, not just humans"]
+    P5["5. Compound\nEngineering\n(Day 5, 6, 7)\nShared rules, team-\nwide scaling"]
+
+    P1 --> R[Agents run longer, with less\nsupervision, and compound each other's work]
+    P2 --> R
+    P3 --> R
+    P4 --> R
+    P5 --> R
+
+    style P1 fill:#D6F5D6
+    style P2 fill:#C9E7FF
+    style P3 fill:#E3D9F7
+    style P4 fill:#FFE8B3
+    style P5 fill:#FCE4D6
+```
+
+| Pillar | What it means at scale | You already built this |
+| --- | --- | --- |
+| **1. Context Engineering** | `CLAUDE.md`, memory, and rules stay lean and high-signal even as the team and codebase grow | Day 2 |
+| **2. Agentic Validation** | Agents verify their own output (tests, hooks, `/chrome`) instead of relying on a human to catch every mistake | Day 4, Day 6 |
+| **3. Agentic Tooling** | MCPs, skills, and slash commands remove manual steps instead of accumulating one-off scripts nobody maintains | Day 3, Day 4 |
+| **4. Agentic Codebase** | The code itself is legible to agents: clear types, consistent patterns, docs an agent (and a new hire) can actually use | Underpins every day |
+| **5. Compound Engineering** | Every rule, skill, and hook you write keeps paying off on every future session and every teammate who reuses it | Day 5, Day 6 |
+
+---
+
+## Designing Harnesses for Work Longer Than One Context Window
+
+This is real, current Anthropic engineering guidance — not a course invention. For tasks that genuinely exceed a single session (multi-day builds, large migrations), Anthropic's engineering team describes a **two-agent harness pattern**:
+
+```mermaid
+flowchart TB
+    INIT["Initializer Agent\nRuns ONCE at project start.\nSets up the environment,\nwrites feature-list.json,\nwrites init.sh"]
+    INIT --> LOOP
+    subgraph LOOP["Repeated across many sessions"]
+    direction TB
+        WAKE[Coding agent wakes up,\nreads progress notes\n+ feature list] --> WORK[Makes incremental progress\non ONE feature]
+        WORK --> TEST[Runs tests\nas a gate]
+        TEST --> NOTE[Leaves a progress note\ne.g. claude-progress.txt]
+        NOTE --> COMMIT[Commits the work]
+        COMMIT -.next session.-> WAKE
+    end
+
+    style INIT fill:#FFE8B3
+    style WAKE fill:#C9E7FF
+    style WORK fill:#D6F5D6
+    style TEST fill:#E3D9F7
+    style NOTE fill:#FCE4D6
+    style COMMIT fill:#E8E8E8
+```
+
+**The core insight, in Anthropic's own words:** *"every component in a harness encodes an assumption about what the model can't do on its own."* When you couple harness pieces together, one stale assumption breaks the whole system; when you decouple them (structured feature lists, git commits and test gates as durable cross-session state, a fresh-context evaluator that never saw the build), the harness survives model upgrades and long-running work.
+
+**Practical takeaway for your own projects:** don't rely on conversation history to carry progress across a multi-day task. Write it down — as a feature list, a progress file, and git commits — exactly as you'd want a new engineer joining mid-project to be able to pick up where the last person left off.
+
+---
+
+## Auditing Your Codebase for AI-Readiness
+
+Run this checklist against a real repo before scaling agentic work on it:
+
+| Check | Why it matters |
+| --- | --- |
+| Does `CLAUDE.md` exist and stay under a few hundred lines? | Bloated memory taxes every session (Day 2) |
+| Are there automated tests an agent can actually run and trust? | This is your primary agentic validation signal (Day 4/6) |
+| Are conventions (naming, exports, error handling) consistent, not tribal knowledge? | Agents pattern-match on what's already there — inconsistency compounds errors |
+| Do you have 3–10 well-scoped skills, or one giant do-everything skill (or none)? | Skill explosion or skill absence both hurt (Day 3) |
+| Is there a `.claude/rules/` split for path-specific conventions? | Prevents one bloated `CLAUDE.md` trying to cover a whole monorepo (Day 2) |
+| Can a fresh agent (or new hire) onboard using only what's documented? | If not, you have tribal knowledge that will keep tripping up every agent session |
+
+### Designing harnesses to eliminate friction
+
+For each recurring point of friction you notice (a manual review step, a repeated question, a step nobody automated), ask: is this a **skill** (Day 3), an **MCP connection** (Day 4), a **hook** (Day 5), or a genuine **human judgment call** that should stay manual? Not everything should be automated — but anything you've done identically 3+ times without judgment involved is a candidate.
+
+---
+
+## Capstone Project — Ship Something Real
+
+**Goal:** apply everything from this course to one real project, end to end.
+
+### Choose your project
+
+- Your own repo or a side project (best option — real stakes, real payoff)
+- Or a fresh scaffold you build from a PRD/spec you write yourself
+
+### Steps
+
+1. **Context foundation (Day 1–2).**
+   ```txt
+   /init
+   ```
+
+   
+   Write a lean `CLAUDE.md` with real, specific conventions. Scope any path-specific rules into `.claude/rules/`.
+   
+2. **Validation harness (Day 4, 6).** Set up: automated tests, lint, at least one hook (e.g. a `PreToolUse` or `Stop` hook enforcing something concrete), and a `/chrome` check if there's a UI.
+3. **Agentic tooling (Day 3–4).** Build 2–3 real skills for your actual repeated workflows in this project. Connect at least one MCP server you'll genuinely keep using.
+4. **Delegation (Day 5–6).** Define at least one custom subagent for a specialist review task. If the project has independent workstreams, use worktrees to build 2+ of them in parallel and merge.
+5. **Harness for anything long-running.** If any part of this capstone spans multiple sessions, write a progress file and feature list rather than relying on conversation memory — practice the pattern from Section 3.
+6. **Ship it.** Merge to main, run your validation harness one final time, and write a short README section (or `CLAUDE.md` addendum) documenting what you built — for the next person (or the next agent) who touches this repo.
+
+### What "done" looks like
+
+- A real, working feature or project, not a toy exercise
+- Every pillar from Section 2 is represented by something concrete you can point to in the repo
+- You could hand this repo to a new teammate (or a fresh Claude Code session) and they could contribute productively using only what's documented
+
+---
+
+## Skills & Agents — Full Course Recap
+
+By today you should have, across your projects:
+
+| From | Artifact |
+| --- | --- |
+| Day 2 | A real, lean `CLAUDE.md` with specific conventions |
+| Day 3 | At least one custom skill (e.g. `/triage-logs`) |
+| Day 4 | A connected MCP server + a validation pattern for its output |
+| Day 5 | A custom subagent + a `SubagentStop` hook |
+| Day 6 | A merge-and-verify pattern combining git worktrees + `/chrome` |
+| Day 7 | A capstone project tying all of the above together, plus (optionally) a harness pattern for long-running work |
+
+This is your **personal agentic engineering toolkit** — keep extending it. Every new skill, rule, or hook you add from here compounds on everything already built.
+
+---
+
+## Token Efficiency — Compound Engineering (the capstone principle)
+
+Every previous day's token-efficiency note was tactical (per-session savings). This one is the strategic version: **the artifacts you build don't just save tokens once — they save tokens on every future session that uses them.**
+
+- A well-written `CLAUDE.md` rule pays for itself the first time it prevents a wrong-direction edit, and keeps paying every session after.
+- A tight skill replaces re-explaining the same workflow, indefinitely, for anyone on the team who invokes it.
+- A validation hook catches an error automatically instead of costing an entire debug-and-redo cycle in tokens (and human time) later.
+- A documented harness pattern (progress files, feature lists) means a long-running task doesn't have to re-derive its own state from scratch every session — the single biggest source of wasted tokens on multi-day work.
+
+**This is compound engineering:** the return on any single artifact is small, but the return across a team, over months, compounds — which is the entire argument for investing real time in Days 1–6 rather than treating Claude Code as a one-off autocomplete tool.
+
+---
+
+## Common Pitfalls
+
+| Pitfall | Fix |
+| --- | --- |
+| Treating scale as "more of the same, just bigger" | New failure modes appear at scale that don't show up solo — redesign workflows, don't just add more agents |
+| Relying on conversation memory for multi-day work | Write progress files, feature lists, and commits — durable state, not chat history |
+| Skipping the codebase audit before scaling team usage | Inconsistent conventions compound errors across every agent session, every teammate |
+| Treating the capstone as a toy exercise | Use a real project — the value of this course only shows up under real stakes |
+| Stopping here | Agentic engineering is a practice, not a certificate — keep extending your toolkit past today |
+
+---
+
+## Official Docs & Sources Referenced
+
+- Scaling Agentic Coding Across Your Organization: [https://resources.anthropic.com/scaling-agentic-coding](https://resources.anthropic.com/scaling-agentic-coding)
+- Effective Harnesses for Long-Running Agents: [https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents)
+- Harness Design for Long-Running Application Development: [https://www.anthropic.com/engineering](https://www.anthropic.com/engineering) (Mar 2026)
+- Claude Code: Best Practices for Agentic Coding: [https://www.anthropic.com/engineering/claude-code-best-practices](https://www.anthropic.com/engineering/claude-code-best-practices)
+
+---
+
+## 🎓 Course Complete
+
+You've gone from installing Claude Code to shipping a capstone that uses context engineering, skills, MCP, subagents, parallel worktrees, and harness design together. The mental model from Day 1 — **Gather → Act → Verify** — is the same loop you're running now, just at a scale where it compounds across a whole codebase and team instead of one session.
+
+The next step isn't a Day 8. It's applying this to your actual work, and revisiting whichever day's page you need as a reference as real projects surface new edge cases.
+
+<Section name="practical">
+
+## ✅ Daily Must-Dos Checklist
+
+---
+
+</Section>

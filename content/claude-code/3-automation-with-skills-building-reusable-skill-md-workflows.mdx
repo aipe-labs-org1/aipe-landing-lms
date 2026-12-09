@@ -1,0 +1,312 @@
+---
+title: "Automation with Skills: Building Reusable SKILL.md Workflows"
+day: 3
+type: video
+order: 0
+videoId: ""
+status: draft
+quiz: [
+  {
+    "q": "Which SKILL.md frontmatter line matters most for Claude deciding to use the skill?",
+    "options": [
+      "license",
+      "allowed-tools",
+      "description",
+      "compatibility"
+    ],
+    "answer": 2,
+    "explain": "The description is the only part Claude sees before deciding to load the rest."
+  },
+  {
+    "q": "Why are skills almost free in tokens?",
+    "options": [
+      "They are compiled",
+      "Progressive disclosure: the body loads only when the skill fires",
+      "They run offline",
+      "They are cached forever"
+    ],
+    "answer": 1,
+    "explain": "Having many skills installed costs little until one fires."
+  },
+  {
+    "q": "How do you make a skill manual-only?",
+    "options": [
+      "allowed-tools: none",
+      "disable-model-invocation: true",
+      "name: manual",
+      "Delete the description"
+    ],
+    "answer": 1,
+    "explain": "It then runs only through /skill-name."
+  },
+  {
+    "q": "Where do personal skills available in all projects live?",
+    "options": [
+      ".claude/skills/ in the repo",
+      "~/.claude/skills/<name>/",
+      "/etc/claude",
+      "node_modules"
+    ],
+    "answer": 1,
+    "explain": "Project skills go in .claude/skills/, personal ones in ~/.claude/skills/."
+  },
+  {
+    "q": "Where should long reference material for a skill go?",
+    "options": [
+      "The SKILL.md body",
+      "A references/ file read only when needed",
+      "The frontmatter",
+      "CLAUDE.md"
+    ],
+    "answer": 1,
+    "explain": "The body loads every time; reference files load only if read."
+  }
+]
+objectives: [
+    "Explain the anatomy of a `SKILL.md` and why the `description` field is the most important line you'll write",
+    "Understand the three-level progressive disclosure system that makes skills nearly free until used",
+    "Build a working custom skill from a real, repetitive workflow",
+    "Compose multiple skills into a chained pipeline",
+    "Know the difference between a skill and a custom slash command"
+  ]
+checklist: [
+    "Can explain, without looking, the 3 progressive-disclosure levels and what triggers each",
+    "Know the difference between a plain slash command (`.claude/commands/`) and a full skill (`.claude/skills/`)",
+    "Built one real skill from an actual repeated workflow, not a toy example",
+    "Ran it successfully on new input with zero follow-up questions",
+    "Wrote a `description` field specific enough to trust auto-invocation"
+  ]
+assets: [
+    {
+      "title": "Prompt pack",
+      "file": "day-3-prompts.md",
+      "kind": "prompt",
+      "description": "2 prompts from today's lesson"
+    }
+  ]
+---
+By the end of today you will be able to:
+
+---
+
+## What a Skill Actually Is
+
+A **skill** is a reusable, packaged workflow — a folder containing a `SKILL.md` file (plus optional supporting files) that Claude loads **only when relevant**, instead of you re-explaining the same multi-step process every session.
+
+```mermaid
+flowchart LR
+    R[Repeated prompt\nyou keep typing manually] --> P[Package it once\nas SKILL.md]
+    P --> I[Invoke by name\n/my-skill\nor auto-triggered by description match]
+    I --> O[Consistent output\nevery time, by anyone on the team]
+
+    style R fill:#FFE8B3
+    style P fill:#C9E7FF
+    style I fill:#D6F5D6
+    style O fill:#E8E8E8
+```
+
+> 💡 **For non-technical readers:** a skill is like saving a complex Excel macro, except instead of clicking a button, you just describe what you want in plain English and Claude recognizes "oh, this is the thing I have a recipe for" and follows your recipe exactly.
+
+---
+
+## Anatomy of a `SKILL.md`
+
+Every skill is a folder; the folder name becomes the command you type.
+
+```txt
+.claude/skills/
+  triage-logs/
+    SKILL.md          <- required: frontmatter + instructions
+    scripts/           <- optional: helper scripts, executed not loaded
+      fetch_logs.py
+    references/         <- optional: reference docs, loaded only if read
+      log-schema.md
+```
+
+### Frontmatter (YAML, between `---` markers)
+
+```yaml
+---
+name: triage-logs
+description: Fetches, parses, and categorizes application logs for a given 
+  log ID, then renders a summary report. Use when the user asks to triage, 
+  investigate, or summarize a batch of logs.
+---
+```
+
+| Field | Required? | Notes |
+| --- | --- | --- |
+| `name` | Yes | lowercase, hyphenated, concise — becomes the slash command |
+| `description` | Yes | **The single most important line in the whole skill.** It's the only content Claude sees before deciding whether to load the rest. Write it like you're teaching a new teammate when to reach for this tool — include the literal phrases a user might say. |
+| `disable-model-invocation` | No | Set `true` to make it manual-only (`/skill-name`), never auto-triggered |
+| `allowed-tools` | No | Restrict which tools this skill can use |
+| `license` / `compatibility` | No | Metadata only |
+
+### Body (Markdown, after the frontmatter)
+
+The actual instructions Claude follows once the skill loads. Keep this **under \~500 lines** — push detailed reference material into `references/` instead of bloating the main file.
+
+### Dynamic context injection
+
+You can embed a live shell command directly in the body; Claude Code runs it and substitutes the output before Claude ever sees the skill:
+
+```txt
+## Current changes
+!`git diff HEAD`
+```
+
+---
+
+## Why Skills Are (Almost) Free: Progressive Disclosure
+
+This is the mechanism that makes skills token-efficient by design — three levels, each more expensive than the last:
+
+```mermaid
+flowchart TB
+    L1["Level 1: Frontmatter\nname + description\nALWAYS loaded for every skill, every session\nCost: a few tokens each"]
+    L2["Level 2: SKILL.md body\nLoaded ONLY when the description matches\nthe current task, or you invoke it directly"]
+    L3["Level 3: references/ and scripts/\nLoaded ONLY if Claude actually reads/runs them\nZero context cost otherwise"]
+    L1 --> L2 --> L3
+
+    style L1 fill:#D6F5D6
+    style L2 fill:#C9E7FF
+    style L3 fill:#E3D9F7
+```
+
+This is why you can have **dozens of skills installed** without bloating every session — only the tiny frontmatter of unused skills sits in context; the expensive part (the body, and any reference docs) never loads unless it's actually relevant.
+
+---
+
+## Built-in Skills vs. Custom Skills
+
+|  | Built-in skills | Custom skills |
+| --- | --- | --- |
+| Where they live | Ship with Claude Code / installed via plugin marketplace | `.claude/skills/<name>/` (project) or `~/.claude/skills/<name>/` (personal, all projects) |
+| Examples | `/skill-creator` (scaffolds new skills interactively) | `/triage-logs`, `/ship-feature`, `/pr-summary` — your own repeated workflows |
+| When to reach for one | A generic, common task | A workflow specific to *your* codebase or team process |
+
+**Fastest way to build one:** use the built-in `/skill-creator` to interview you about intent, edge cases, and expected output, then have it draft the frontmatter and body for you — you refine from there rather than starting from a blank file.
+
+### Skill vs. custom slash command — what's the difference?
+
+A file at `.claude/commands/deploy.md` and a skill at `.claude/skills/deploy/SKILL.md` **both create a working ****`/deploy`**** command.** The skill format is the superset: it adds structured frontmatter for auto-invocation, supporting files (`scripts/`, `references/`), and the progressive-disclosure loading behavior above. Start with a plain command for something trivial; graduate to a full skill once it needs supporting files or auto-triggering.
+
+---
+
+## Composability — Skills That Call Other Skills
+
+Claude is the coordinator: skills don't call each other directly. Claude reads the output of one, reasons about it, and decides which skill to invoke next — which means you can build a **pipeline** out of small, single-purpose skills instead of one giant do-everything skill.
+
+```mermaid
+flowchart LR
+    SF["/ship-feature\n(orchestrator)"] --> RV["/review\nchecks diff for issues"]
+    RV --> TS["/test\nruns test suite"]
+    TS --> PR["/pr-summary\nwrites PR description"]
+
+    style SF fill:#FFE8B3
+    style RV fill:#C9E7FF
+    style TS fill:#D6F5D6
+    style PR fill:#E3D9F7
+```
+
+**Design rule:** keep each skill focused on one responsibility. A good skill system usually has somewhere between 3–10 skills, each returning **minimal, structured output** (not a full transcript) so the next skill in the chain doesn't drown in irrelevant detail — chaining without this discipline creates "context pollution" where every hop appends more raw output and Claude starts losing the thread.
+
+---
+
+## Skills & Agents — Day 3 Status
+
+**Skill built today:** `/triage-logs` (or your equivalent). This is your first reusable artifact in the course — from here on, every day builds tooling that assumes skills like this exist. Keep the habit: any time you catch yourself typing a similar multi-step prompt for the third time, that's the signal to package it as a skill.
+
+---
+
+## Token Efficiency — Day 3 Notes
+
+- **Skills are lazy-loaded by design** (see the progressive disclosure diagram above) — having 20 skills installed costs you almost nothing until one actually fires. Don't be afraid to build narrow, single-purpose skills instead of one giant one.
+- **A vague ****`description`**** is a token *****and***** reliability tax.** If it's too broad, Claude may load the full body speculatively on unrelated tasks. If it's too narrow, Claude won't find it and you'll re-type the whole workflow manually — the expensive outcome either way.
+- **Push detail into ****`references/`****, not the body.** The body loads every time the skill fires; reference files only load if actually read. A 3,000-word style guide belongs in `references/style-guide.md`, referenced by name, not pasted into `SKILL.md` directly.
+- **Scripts execute without loading their contents into context** — only their *output* consumes tokens. If a step is deterministic (parsing, formatting, a fixed calculation), write it as a script Claude runs rather than an explanation Claude has to reason through in prose every time.
+- **Chain skills with minimal handoff output.** Each skill in a pipeline should return a short, structured result — not a full log of everything it did — or a 4-step chain quietly turns into thousands of wasted tokens of intermediate noise.
+
+---
+
+## Common Pitfalls
+
+| Pitfall | Fix |
+| --- | --- |
+| Vague `description` ("helps with logs") | Be specific and include literal trigger phrases: "Use when the user asks to triage, investigate, or summarize logs" |
+| One 2,000-line `SKILL.md` trying to do everything | Split into focused skills under \~500 lines each; move reference material out |
+| Skill fires on unrelated requests | Narrow the description, or scope it to specific file paths, or set `disable-model-invocation: true` for manual-only use |
+| Skill needs constant re-prompting to work correctly | Instructions are underspecified — walk the manual process again and capture every step you skipped |
+| Chaining skills that each dump full output | Redesign each skill to return minimal, structured results — a memo, not a report |
+
+---
+
+## Official Docs Referenced
+
+- Skills: [https://code.claude.com/docs/en/skills](https://code.claude.com/docs/en/skills)
+- Skill authoring best practices: [https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)
+
+---
+
+## Up Next
+
+**Day 4 — MCP & Agentic Tooling:** skills package *your own* workflows; MCP connects Claude to *external* systems and services (Slack, Figma, Postgres, your own APIs). You'll also learn when MCP is the wrong tool for the job, and build your first self-correcting build → screenshot → fix → verify loop with `/chrome`.
+
+<Section name="practical">
+
+## Practical Project — Turn a Manual Workflow Into `/triage-logs`
+
+**Goal:** take a repetitive, multi-step manual process and wrap it as one reusable, composable skill. We'll use log triage as the running example — substitute your own repeated workflow if you have a better one (a report generator, a deploy checklist, a data-cleaning routine, etc.).
+
+### Steps
+
+1. **Identify the automation gap.** Find a task you (or your team) do manually and repeatedly. For the example: you have a UI-only log archive with no API access — someone has to open the dashboard, filter manually, and copy results into a report by hand.
+2. **Expose the missing piece first, if needed.** If there's no programmatic access yet, build it:
+   ```txt
+   add a GET /api/logs/:id endpoint that returns the same data 
+   the UI log viewer shows, as JSON
+   ```
+3. **Run the pipeline manually once, end to end**, so you understand every step before automating it:
+   ```txt
+   curl the new endpoint for log id 4471, parse the JSON, filter for 
+   ERROR and WARN entries, categorize by service name, and render 
+   a markdown summary table
+   ```
+
+   
+   Watch what Claude actually does at each stage — this becomes your skill's instructions.
+   
+4. **Scaffold the skill.**
+   ```txt
+   /skill-creator I want a skill called triage-logs that takes a log ID, 
+   fetches it from our /api/logs/:id endpoint, filters for ERROR/WARN, 
+   categorizes by service, and renders a markdown report using our 
+   standard report template
+   ```
+5. **Review and tighten what it generated.** Open the resulting `SKILL.md` and check:
+   - Is the `description` specific enough to auto-trigger correctly, and not so broad it fires on unrelated requests?
+   - Is the body under \~500 lines? If not, move detail into `references/`.
+   - Does it use `!`command injection for anything that should run live rather than being explained in prose?
+6. **Run it on a fresh log with zero re-prompting:**
+   ```txt
+   /triage-logs 5892
+   ```
+
+   
+   If Claude has to ask clarifying questions it shouldn't need to, the skill's instructions are underspecified — go back and tighten them.
+   
+7. **(Stretch) Compose it.** If you have a `/pr-summary` or `/notify-slack` skill already, chain them: "after triaging the logs, post the summary to Slack."
+
+### What "done" looks like
+
+- `.claude/skills/triage-logs/SKILL.md` exists with a specific, well-written description
+- Running `/triage-logs <id>` on a log it hasn't seen produces a correct report with **no follow-up questions**
+- You can point to the exact frontmatter line that would make this auto-trigger from a natural-language request, not just the explicit slash command
+
+---
+
+## ✅ Daily Must-Dos Checklist
+
+---
+
+</Section>

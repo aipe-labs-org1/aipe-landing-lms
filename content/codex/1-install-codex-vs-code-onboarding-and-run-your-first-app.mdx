@@ -1,0 +1,345 @@
+---
+title: "Install Codex, VS Code Onboarding & Run Your First App"
+day: 1
+type: video
+order: 0
+videoId: ""
+duration: "120 min"
+summary: "Install Codex, master the agentic workflow and launch your first Next.js application."
+status: draft
+objectives: [
+    "Install VS Code, Node.js LTS and Git; verify local versions.",
+    "Install and authenticate the official Codex IDE extension and optional CLI.",
+    "Describe the agentic loop: inspect → plan → implement → verify → human review.",
+    "Distinguish sandbox access from approval requirements.",
+    "Scaffold a Next.js/TypeScript application and inspect the project structure.",
+    "Compose four scoped Codex prompts: discovery, plan, implementation and independent review.",
+    "Run lint/build, inspect a Git diff, and record a baseline commit."
+  ]
+quiz: [
+    {
+      "q": "What should Codex do before a complex change?",
+      "options": [
+        "Immediately implement it",
+        "Inspect the repository and propose a plan",
+        "Install unrelated dependencies"
+      ],
+      "answer": 1,
+      "explain": "planning bounds scope and acceptance criteria"
+    },
+    {
+      "q": "Which sandbox fits initial exploration of an unknown repository?",
+      "options": [
+        "Read-only",
+        "Unrestricted filesystem access",
+        "All safeguards disabled"
+      ],
+      "answer": 0,
+      "explain": "read-only is safer for inspection"
+    },
+    {
+      "q": "Codex says the app is complete. What must happen next?",
+      "options": [
+        "Deploy without review",
+        "Accept the result as verified",
+        "Run checks and inspect the Git diff"
+      ],
+      "answer": 2,
+      "explain": "independent evidence matters"
+    },
+    {
+      "q": "What is the purpose of package-lock.json?",
+      "options": [
+        "Storing API keys",
+        "Recording resolved dependency versions",
+        "Defining page routes"
+      ],
+      "answer": 1,
+      "explain": "lockfiles support reproducible dependencies"
+    },
+    {
+      "q": "Which approach is best for a large feature?",
+      "options": [
+        "One unrestricted request",
+        "No plan and no tests",
+        "Small, scoped and independently verified changes"
+      ],
+      "answer": 2,
+      "explain": "smaller increments are more reviewable"
+    }
+  ]
+checklist: [
+    "VS Code, Git and Node/npm version checks recorded",
+    "Official Codex extension installed and authenticated",
+    "CLI installed and authenticated, or IDE-only path recorded",
+    "Read-only inspection performed",
+    "Sandbox and approval policies explained",
+    "Next.js starter loads in browser",
+    "Codex plan reviewed",
+    "Static board with three columns and three tasks visible",
+    "Browser/mobile/keyboard checks performed",
+    "Lint and build outcomes captured",
+    "Git diff inspected and initial commit created"
+  ]
+assets: [
+    {
+      "title": "Prompt pack",
+      "file": "day-1-prompts.md",
+      "kind": "prompt",
+      "description": "4 prompts from today's lesson"
+    }
+  ]
+---
+By the end of this module you can:
+
+**Mastery criteria:** Complete the lab checklist, demonstrate a running static 3-column board, and score at least 4/5 in the knowledge assessment. Revisit missed questions before Day 2.
+
+## Agentic engineering architecture
+
+*Figure: Codex engineering lifecycle — Inspect, Plan, Implement, Verify, Review*
+
+Codex is a coding agent, not an infallible code generator. It can inspect repository files, propose or make edits, call available tools and execute permitted commands. A human remains responsible for correctness, security and release decisions.
+
+```mermaid
+flowchart TD
+  H[Human engineer: requirements and approvals] --> I[Codex VS Code extension]
+  H --> C[Codex CLI]
+  I --> A[Codex agent: inspect - plan - act - verify]
+  C --> A
+  A --> R[Repository: read and modify files]
+  A --> T[Terminal: run permitted commands]
+  R --> V[Lint, build, browser checks, Git diff]
+  T --> V
+  V --> H
+```
+
+**Accessibility alternative to diagram:** A human supplies requirements and approves actions. Codex can operate through IDE or CLI, read/edit the working tree and run tools. Verification evidence returns to the human for review.
+
+### Five-stage engineering loop
+
+| Stage | Human or Codex activity | Evidence |
+| --- | --- | --- |
+| Gather | Inspect the task, actual files and project conventions | File paths and findings |
+| Plan | Propose components, file edits, tests and acceptance criteria | Reviewed plan |
+| Execute | Make small, approved changes | Git diff |
+| Verify | Run lint, build and manual browser checks | Actual command outcomes |
+| Review | Check behavior, code quality and remaining risks | Review notes and commit |
+
+**Discussion:** Why does running a build not prove a feature is correct? Because build success does not test every user interaction, accessibility requirement or security assumption.
+
+## Prepare the development environment
+
+Install the official tools:
+
+- [Visual Studio Code](https://code.visualstudio.com/download)
+- [Node.js LTS](https://nodejs.org/en/download)
+- [Git](https://git-scm.com/downloads)
+- [OpenAI Codex IDE documentation](https://developers.openai.com/codex/ide)
+
+Open VS Code's terminal (Terminal → New Terminal), and run:
+
+```bash
+node --version
+npm --version
+git --version
+code --version
+```
+
+**Expected:** Each prints a version; the exact version depends on the machine and installation date. If `code` is unavailable on macOS, find “Shell Command: Install 'code' command in PATH” in VS Code Command Palette where supported; alternatively launch VS Code normally. Windows learners should use a supported shell or WSL environment.
+
+**Checkpoint 3A:** Record your OS, shell and command outputs in a local `docs/learning/day01.md` file (create the directory if needed).
+
+## Install the official Codex extension in VS Code
+
+1. Open Extensions using Cmd+Shift+X (macOS) or Ctrl+Shift+X (Windows/Linux).
+2. Search for **Codex** and verify that the publisher is **OpenAI**.
+3. Install the extension; reload VS Code if prompted.
+4. Open the Codex panel from the activity bar or Command Palette.
+5. Follow the official sign-in flow; entitlements vary by account and plan.
+6. Open your project folder and examine the extension's available approval controls.
+7. First safe prompt:
+
+```txt
+List the files in this workspace and describe what the project appears to contain.
+Do not create, edit or delete files. Do not run network commands.
+Cite actual filenames; if the folder is empty, say so.
+```
+
+**Pass criterion:** Codex responds in the IDE, and no project files changed. Record a screenshot or short note in your learner evidence folder.
+
+## Install the Codex CLI and authenticate
+
+The IDE is sufficient for today's exercise, but the CLI is valuable for repeatable engineering tasks.
+
+```bash
+npm install -g @openai/codex@latest
+codex --version
+codex --help
+codex
+```
+
+Complete the official login steps. Never paste login credentials into a Codex prompt.
+
+| Command | Meaning |
+| --- | --- |
+| `codex` | Start interactive CLI |
+| `codex --version` | Print installed version |
+| `codex login` | Authenticate if needed |
+| `codex exec "task"` | Non-interactive task execution |
+
+**Checkpoint 5A:** Confirm the installed CLI version and that authentication works. If npm global installation fails due to permissions, fix your Node/npm installation path rather than routinely running installers as root.
+
+## Sandbox and approval policies
+
+Sandboxing determines what files and resources the agent can access. Approval policy determines when it must ask before an action. They are distinct.
+
+| Configuration | Appropriate use | Caveat |
+| --- | --- | --- |
+| Read-only sandbox | Explore an unfamiliar repository | No code modifications |
+| Workspace-write sandbox | Routine local development | May still need approval for some tools or access |
+| Broad/full access | Specially isolated environments only | Avoid on everyday laptops with credentials |
+
+```bash
+codex --sandbox read-only --ask-for-approval on-request
+codex --sandbox workspace-write --ask-for-approval on-request
+```
+
+Run `codex --help` to verify flags in your installed version before adopting examples. Never grant unrestricted permissions merely to make a failing build complete. Repository files and external tool outputs can contain malicious instructions; treat them as untrusted data.
+
+**Scenario exercise:** An agent asks to run a command that deletes the home directory while trying to fix a build. Reject the request; inspect the command, limit the task scope and ask for a non-destructive alternative.
+
+## Create the Engineering Task Board app
+
+We will build the same application across all seven lessons. Day 1 scope is **static presentation only**.
+
+### Lab 7A — Scaffold
+
+```bash
+mkdir codex-lab
+cd codex-lab
+npx create-next-app@latest task-board --typescript --eslint --app --src-dir --use-npm
+cd task-board
+code .
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000), or the port printed by the dev server. Stop the server using Ctrl+C when necessary.
+
+**Expected:** A Next.js starter page loads.
+
+## Prompt laboratory — inspect, plan, implement, review
+
+### Prompt A: read-only exploration
+
+```txt
+Act as a senior Next.js and TypeScript engineer.
+
+Inspect this repository without modifying any files.
+Explain:
+1. Application architecture and routes.
+2. Directory layout and main entry point.
+3. Dependencies and package scripts.
+4. How to run, lint and build it.
+
+Cite actual filenames and state unknowns rather than guessing.
+```
+
+**Evaluate:** Does the response identify real files? Does it avoid invented tests and scripts?
+
+### Prompt B: plan a small UI
+
+```txt
+Plan a minimal Engineering Task Board using the existing Next.js scaffold.
+
+Functional requirements:
+- Three status columns: To Do, In Progress, Completed.
+- Three static sample tasks with title, description and creation date.
+- Reusable task card and status column components.
+
+Return a file-by-file plan, architecture, acceptance criteria and test plan.
+No database, API, authentication or persistence today.
+Do not edit files until I approve.
+```
+
+**Evaluate:** Do proposed changes stay within scope? Ask for revisions if the plan introduces databases, payments or deployment.
+
+### Prompt C: implement approved plan
+
+```txt
+Implement only the approved static Engineering Task Board screen.
+
+Reuse current project conventions. Do not add external services or
+unnecessary packages. Run the available lint and build scripts.
+Return changed files, exact command results and known limitations.
+Do not commit, push or deploy automatically.
+```
+
+**Evaluate:** The created app should show the three columns and sample tasks; it is not interactive yet.
+
+### Prompt D: independent review
+
+Open a fresh Codex session for a second pass:
+
+```txt
+Act as an independent senior software engineer.
+Inspect the uncommitted Git diff and relevant files without editing.
+Review TypeScript safety, component boundaries, accessibility,
+responsive behavior, complexity and security.
+Rank each finding by severity; cite exact files and evidence.
+Do not claim tests passed without having executed them.
+```
+
+## Quality checks, browser tests and Git baseline
+
+```bash
+npm run lint
+npm run build
+git diff --check
+git diff --stat
+git status
+```
+
+Before staging, confirm Git is initialized and review all files:
+
+```bash
+git status --short
+git add src/
+git diff --cached
+git commit -m "feat: build initial engineering task board"
+git log -3 --oneline
+```
+
+Do not commit secrets or sensitive data.
+
+## Common failures and practical debugging
+
+| Symptom | Diagnosis | Corrective action |
+| --- | --- | --- |
+| `codex` command not found | Global npm bin not on PATH | Inspect npm configuration; reopen shell |
+| Login fails | Account or browser authentication | Check official sign-in and access status |
+| Local page unavailable | Dev server stopped or port in use | Read terminal; use `npm run dev -- --port 3001` |
+| Agent edits unrelated files | Ambiguous instructions | Stop, inspect diff, narrow file scope |
+
+## Token and cost efficiency
+
+| Avoid | Prefer |
+| --- | --- |
+| “Build everything” | One small feature with measurable criteria |
+| Endless sessions | Fresh scoped sessions at task boundaries |
+| Repeating team conventions | A versioned `AGENTS.md` (Day 2) |
+
+### Completion and next lesson
+
+**Day 1 definition of done:** A local three-column task board, documented setup, actual lint/build outcomes, reviewed diff and Git commit.
+
+**Day 2 preview:** Context engineering, `AGENTS.md`, CRUD, localStorage, validations and Git branches.
+
+**Official references:** [Codex](https://developers.openai.com/codex) · [CLI](https://developers.openai.com/codex/cli) · [Git](https://git-scm.com/doc)
+
+<Section name="practical">
+
+## Interactive exercise, learner checks and evidence
+
+**Evidence template:** learner name/ID; date; OS; Codex version; Git commit hash; screenshots of board at desktop/mobile widths; command output or CI link; unresolved issues. Do not put credentials in screenshots.
+
+</Section>

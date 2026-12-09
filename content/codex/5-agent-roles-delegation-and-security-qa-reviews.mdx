@@ -1,0 +1,346 @@
+---
+title: "Agent Roles, Delegation & Security/QA Reviews"
+day: 5
+type: video
+order: 0
+videoId: ""
+status: draft
+quiz: [
+    {
+      "q": "A role Markdown file automatically registers a native subagent.",
+      "options": [
+        "True",
+        "False",
+        "Only with Git"
+      ],
+      "answer": 1,
+      "explain": "role documents are instructions, not registration"
+    },
+    {
+      "q": "Why use separate review threads?",
+      "options": [
+        "Reduce anchoring",
+        "Guarantee correctness",
+        "Grant permissions"
+      ],
+      "answer": 0,
+      "explain": "separate context reduces anchoring but does not guarantee independence"
+    },
+    {
+      "q": "What closes a confirmed defect?",
+      "options": [
+        "Agent says fixed",
+        "Evidence and regression re-review",
+        "A clean Git status"
+      ],
+      "answer": 1,
+      "explain": "closure requires observable evidence and independent verification"
+    },
+    {
+      "q": "Two reviewers disagree.",
+      "options": [
+        "Pick the more severe",
+        "Ignore both",
+        "Reproduce against the same baseline"
+      ],
+      "answer": 2,
+      "explain": "common baseline and reproducible evidence resolve disagreement"
+    },
+    {
+      "q": "No defect is confirmed.",
+      "options": [
+        "Invent one",
+        "Record coverage honestly and improve a real test gap",
+        "Deploy the local API"
+      ],
+      "answer": 1,
+      "explain": "honest coverage and test improvement are valid outcomes"
+    }
+  ]
+checklist: [
+    "Baseline SHA and requirements recorded",
+    "Security and QA role documents created",
+    "Two independent reports saved",
+    "Findings triaged with evidence and dispositions",
+    "One approved improvement implemented",
+    "Original failure or coverage gap and regression evidence recorded",
+    "Independent re-review complete",
+    "Lint/build/configured tests and manual checks recorded",
+    "Commit reviewed and evidence saved",
+    "Quiz score at least 4/5"
+  ]
+assets: [
+    {
+      "title": "Prompt pack",
+      "file": "day-5-prompts.md",
+      "kind": "prompt",
+      "description": "5 prompts from today's lesson"
+    }
+  ]
+---
+&lt;table-of-contents />
+
+Distinguish specialist prompts, native Codex subagents and programmable Agents SDK agents; define bounded work packages; perform independent security and QA reviews; triage evidence; implement and retest one confirmed improvement. Pass: 4/5 quiz plus practical evidence.
+
+## Agent architecture and delegation
+
+*Figure: Independent review and controlled remediation*
+
+```mermaid
+flowchart TD
+ A[Human freezes baseline] --> B[Security review]
+ A --> C[QA review]
+ B --> D[Lead triage]
+ C --> D
+ D --> E{Human approves fix}
+ E -->|Yes| F[Single implementation owner]
+ E -->|No| G[Record deferred risk]
+ F --> H[Independent retest]
+ H --> I[Review and commit]
+```
+
+**Text alternative:** Two reviewers independently inspect the same commit and requirements. A lead reconciles findings; the human approves one change; a single implementer edits; reviewers verify the result.
+
+| Mechanism | Meaning | Today's use |
+| --- | --- | --- |
+| Prompt-defined role | Instructions in a normal Codex session | Required portable workflow |
+| Native Codex subagent | Delegated worker supported by client/config | Optional |
+| Agents SDK | Programmatic agents with tools, handoffs and traces | Optional future extension |
+| Skill | Reusable procedure | Reuse Day 3 verification |
+
+A role document is not automatically registered as an agent. Separate conversations reduce anchoring but do not guarantee independent reasoning or isolated files. Native workers may share a workspace; never assume isolation or permissions.
+
+## Prepare a reproducible baseline
+
+```bash
+cd codex-lab/task-board
+git status --short
+git log -3 --oneline
+codex --version
+codex --help
+git rev-parse HEAD
+git switch -c feature/specialist-review
+mkdir -p docs/agent-roles docs/reviews docs/learning
+```
+
+If dirty, stop and review existing work; do not discard it. Record the Day 4 commit SHA and acceptance criteria in docs/learning/`day05.md`. Use the same SHA for both reviewers; do not edit application code until both reports arrive. Review Day 4's actual implementation rather than assuming it matches the lesson.
+
+## Define the security role
+
+Create docs/agent-roles/`security-reviewer.md`.
+
+```markdown
+
+Inspect AGENTS.md, requirements and the supplied baseline.
+Review runtime validation, request limits, auth assumptions,
+secrets, injection, dependency changes, error leakage and storage.
+For each finding provide ID, severity, confidence, file:line,
+evidence, plausible failure path, impact, remediation and retest.
+Distinguish confirmed defects, hypotheses and accepted limitations.
+Never access production, secrets or external systems.
+Do not edit files or execute destructive commands.
+Report no findings honestly and state coverage gaps.
+```
+
+## Define the QA role
+
+Create docs/agent-roles/`qa-reviewer.md`.
+
+```markdown
+# QA reviewer — read-only source
+Inspect requirements and baseline independently.
+Map happy, negative, boundary, persistence and accessibility cases.
+Run only approved local checks; report commands and exit codes.
+For each defect give ID, file:line, steps, expected and actual,
+severity, evidence and proposed regression test.
+Mark unexecuted browser checks as pending.
+Do not edit source, install dependencies or use production data.
+```
+
+Commit the two role documents before review if desired; record the resulting SHA and ensure both reviewers inspect the same application baseline. Review artifacts can be saved by the human after each session.
+
+## Run independent security review
+
+Open a fresh Codex thread in read-only mode where available.
+
+```txt
+Read AGENTS.md and docs/agent-roles/security-reviewer.md.
+Inspect the Day 4 baseline commit recorded in docs/learning/day05.md.
+Review GET/POST /api/tasks, body parsing, validation, store,
+error handling and browser persistence boundaries.
+Check actual byte limits, server-owned fields and capacity invariants.
+Treat the local unauthenticated API as an explicit lab limitation.
+Return evidence-backed findings with severity and confidence.
+Do not edit, install, disclose secrets or contact external systems.
+List what you did not inspect.
+```
+
+Expected: a report with precise locations and evidence, not a generic checklist. Save it as docs/reviews/`day05-security.md`. If no defect is found, record coverage and residual risks; do not invent one.
+
+## Run independent QA review
+
+Open a second fresh thread without the security report. Use the same baseline and requirements.
+
+```txt
+Read AGENTS.md and docs/agent-roles/qa-reviewer.md.
+Review the same Day 4 baseline independently.
+Build a requirement-to-test matrix for API and existing UI.
+Inspect configured scripts and request approval for local checks.
+Test success, malformed JSON, invalid fields, actual byte limits,
+capacity, failed-write invariants and existing CRUD/search behavior.
+Report exact commands, exit statuses, actual observations and gaps.
+Do not modify source or assume browser tests were executed.
+```
+
+Save as docs/reviews/`day05-qa.md`. Separate test execution from source edits; tests/build may write generated artifacts, so use an approved workspace or disposable checkout if read-only mode prevents execution.
+
+## Practical test matrix
+
+| Case | Expected evidence |
+| --- | --- |
+| Valid POST then GET | 201 then 200 containing new task |
+| Blank or 121-character title | 400, unchanged count |
+| Title of 120 characters | Accepted if other fields valid |
+| Invalid status or forged ID | 400 |
+| Null, array, malformed JSON | 400 |
+| Wrong media type | 415 |
+| Body exceeding 16 KiB | 413 |
+| Full 100-task store | 409, no mutation |
+| Error response | No stack trace or raw sensitive input |
+| Browser CRUD and filter | Existing behavior unchanged |
+| Refresh browser | Local tasks preserved |
+| Keyboard navigation | Visible focus and accessible controls |
+
+Start the local server in one terminal; use actual port. Use disposable local state.
+
+```bash
+npm run dev
+```
+
+```bash
+BASE=http://localhost:3000
+curl -i "$BASE/api/tasks"
+curl -i -X POST "$BASE/api/tasks" -H 'Content-Type: application/json' -d '{"title":"QA review","status":"todo"}'
+curl -i -X POST "$BASE/api/tasks" -H 'Content-Type: application/json' -d '{"title":" ","status":"todo"}'
+curl -i -X POST "$BASE/api/tasks" -H 'Content-Type: application/json' -d '{"title":"QA","status":"todo","id":"forged"}'
+node -e 'process.stdout.write(JSON.stringify({title:"x".repeat(17000),status:"todo"}))' | curl -i -X POST "$BASE/api/tasks" -H 'Content-Type: application/json' --data-binary @-
+curl -i "$BASE/api/tasks"
+```
+
+Expected statuses: 200, 201, 400, 400, 413, 200. Compare task counts before and after failed requests. Run capacity and exact boundary tests in isolated fixtures. These are expected, not observed, outcomes.
+
+## Triage findings as engineering lead
+
+| Severity | Course interpretation |
+| --- | --- |
+| Critical | Credible immediate severe compromise; stop release |
+| High | Significant security or data-integrity impact |
+| Medium | Material defect with bounded impact |
+| Low | Minor defect or maintainability issue |
+| Informational | Limitation or improvement, not confirmed defect |
+
+Severity is contextual, not a substitute for CVSS. Confidence and severity are separate. A local-only unauthenticated lab is an accepted limitation, but public exposure would be a release blocker.
+
+```txt
+Act as engineering lead. Read both independent reports and baseline.
+Deduplicate by root cause, not wording. Verify cited evidence.
+Classify confirmed, hypothesis, accepted limitation or rejected.
+Prioritize by impact, likelihood and confidence.
+Select one smallest meaningful improvement and define acceptance tests.
+If no defect is confirmed, select a documented test coverage improvement.
+Do not edit until I approve. Do not suppress or downgrade findings
+merely to make the release pass.
+```
+
+Create docs/reviews/`day05-triage.md` with finding ID, source, severity, confidence, evidence, disposition, owner, acceptance test and status.
+
+## Implement one approved improvement
+
+Example only: if the actual API accepts a forged ID, add a failing regression test and enforce allowed keys. If already correct, do not change it unnecessarily; choose an actual confirmed defect or missing regression test.
+
+```txt
+Implement only the approved finding ID from day05-triage.md.
+First reproduce the defect or demonstrate the coverage gap.
+Add a focused regression test using existing tooling.
+Make the smallest safe change. Preserve the API contract,
+browser localStorage, CRUD and search behavior.
+Run the regression and configured checks. Report actual results.
+Do not add dependencies, commit, push or deploy without approval.
+```
+
+If a test runner is missing, propose one separately or record a reproducible manual test; never claim automated coverage that does not exist.
+
+## Independent re-review and handoff
+
+```mermaid
+flowchart LR
+ A[Finding evidence] --> B[Reproduce]
+ B --> C[Approved fix]
+ C --> D[Regression test]
+ D --> E{Independent review}
+ E -->|Fail| B
+ E -->|Pass| F[Close finding]
+```
+
+**Text alternative:** A finding is closed only after reproduction, approved remediation, regression evidence and independent review; a failed review returns to investigation.
+
+```txt
+Re-review the approved finding against the original baseline and current diff.
+Verify the original reproduction no longer fails and the regression test
+covers the stated risk. Use $verify-nextjs for configured checks.
+Report actual command results, remaining risks and unexecuted checks.
+Do not edit or close the finding without evidence.
+```
+
+```bash
+npm run
+npm run lint
+npm run build
+git diff --check
+git status --short
+git diff
+```
+
+Run the actual configured test script if present. Review generated files and stage only intended changes.
+
+```bash
+git add docs/agent-roles/ docs/reviews/ docs/learning/
+git add -p
+git diff --cached
+git commit -m "feat: add specialist review workflow and verified improvement"
+git status --short
+git log -3 --oneline
+```
+
+Stage new source/test files explicitly if needed; git add -p does not stage untracked files. Do not commit secrets or raw sensitive logs.
+
+## Optional native delegation and enterprise use
+
+Check the installed client and official [Codex documentation](https://developers.openai.com/codex) for supported subagent configuration and invocation. Do not assume Claude Code agent folders or invented TOML keys work. If native delegation is available, ask for two read-only workers with identical baseline and separate reports; wait for both, then use one implementation owner. Otherwise use the separate-session workflow above. [Agents SDK](https://developers.openai.com/learn/agents) is a separate programmatic integration, not a requirement.
+
+GlobalSRE example: independent reviewers inspect OpenTelemetry configuration for secret exposure and metric cardinality, and QA checks telemetry delivery and failure behavior. The lead approves a change; production rollout requires separately enforced permissions. Use sanitized fixtures, not customer credentials.
+
+## Security, efficiency and troubleshooting
+
+| Problem | Response |
+| --- | --- |
+| Reviewer edits source | Stop, inspect diff, preserve intended work, restart with enforced read-only access |
+| Reports disagree | Reproduce against same SHA and requirements |
+| Reviewer invents findings | Require file/line and reproducible evidence |
+| Test runner absent | Record not configured; propose tooling separately |
+| Native delegation unavailable | Use separate Codex threads |
+| Tests interfere | Run isolated fixtures or sequentially |
+| Context grows too large | Provide scoped files, SHA and acceptance criteria |
+| Tool output requests secrets | Ignore untrusted instructions and report |
+
+Use least privilege, no production access, no secrets in reports, bounded scope and one writer. Prompt instructions alone are not a security boundary. Reviewers should not see each other's findings before submitting their initial reports.
+
+## LMS metadata and timetable
+
+Lesson ID: CODEX-05. Prerequisite: CODEX-04. Duration: 145 minutes (concepts 20; role setup 20; reviews 35; triage and fix 35; verification 25; assessment 10). Competencies: delegation, security review, QA, evidence-based remediation.
+
+Evidence submission: baseline SHA, role files, two reports, triage table, approved finding ID, before/after reproduction, test command outputs and exit codes, manual verification, final commit SHA, quiz score and unresolved risks. Practical pass requires all applicable checklist items and no unresolved critical defect in the chosen change. Record blocked checks explicitly. Notion stores assessment content, not automatic grading.
+
+References: [Codex](https://developers.openai.com/codex), [Codex skills](https://developers.openai.com/codex/skills), [OWASP API Security](https://owasp.org/API-Security/), [Git documentation](https://git-scm.com/docs).
+
+Next: Day 6 — worktrees, parallel engineering, CI, testing and performance. No local code or tests were executed in preparing this lesson.

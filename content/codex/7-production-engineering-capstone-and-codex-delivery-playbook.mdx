@@ -1,0 +1,190 @@
+---
+title: "Production Engineering Capstone & Codex Delivery Playbook"
+day: 7
+type: video
+order: 0
+videoId: ""
+status: draft
+quiz: [
+  {
+    "q": "Is a release candidate automatically production-ready?",
+    "options": [
+      "Yes",
+      "No",
+      "Only after tests pass",
+      "Only with docs"
+    ],
+    "answer": 1,
+    "explain": "A local unauthenticated API must not be published as a public multi-user service."
+  },
+  {
+    "q": "What must you do if npm audit flags an issue?",
+    "options": [
+      "Ignore it",
+      "Assess exploitability and fix options",
+      "Delete package-lock",
+      "Claim no vulnerabilities"
+    ],
+    "answer": 1,
+    "explain": "Never claim no vulnerabilities without evidence."
+  },
+  {
+    "q": "Which of these stays a human responsibility?",
+    "options": [
+      "Writing README drafts",
+      "Production actions and final release",
+      "Test suggestions",
+      "PR summaries"
+    ],
+    "answer": 1,
+    "explain": "Humans stay accountable for requirements, permissions, secrets, security acceptance and release."
+  },
+  {
+    "q": "What should an independent repo audit prompt produce?",
+    "options": [
+      "Edits to fix everything",
+      "Findings with exact files, separating observed from assumed",
+      "A rewritten architecture",
+      "Only a summary"
+    ],
+    "answer": 1,
+    "explain": "The audit prompt says do not edit and cite exact files."
+  },
+  {
+    "q": "Before deploying the demo API you need deliberate choices for...",
+    "options": [
+      "Colors and fonts",
+      "Authentication, persistent database, secrets, HTTPS, monitoring",
+      "Only HTTPS",
+      "Nothing"
+    ],
+    "answer": 1,
+    "explain": "The unauthenticated demo must not be published as is."
+  }
+]
+checklist: [
+    "App runs locally from documented instructions",
+    "CRUD and validation verified manually",
+    "Lint/build/tests executed with recorded evidence",
+    "Source of truth / persistence tradeoffs documented",
+    "`AGENTS.md` and two skills reviewed and versioned",
+    "Specialist reviews and remediation recorded",
+    "CI present and logically validated",
+    "Security / auth blockers identified before deployment",
+    "README, architecture, ADR and operational notes complete",
+    "Can explain the complete inspect → plan → edit → verify → review cycle"
+  ]
+assets: [
+    {
+      "title": "Prompt pack",
+      "file": "day-7-prompts.md",
+      "kind": "prompt",
+      "description": "3 prompts from today's lesson"
+    }
+  ]
+---
+Turn the demo into a defensible release candidate; run a full engineering lifecycle; assess security, observability, operations and cost; produce a handoff package; know what Codex may and may not safely automate. Estimated time: 150 minutes.
+
+## Final engineering lifecycle
+
+```mermaid
+flowchart TD
+ R[Requirements / acceptance criteria] --> D[Architecture + threat model]
+ D --> I[Implement small changes]
+ I --> Q[Tests / lint / build / accessibility]
+ Q --> S[Security and dependency review]
+ S --> O[Operations + rollback plan]
+ O --> H[Human review + release decision]
+```
+
+**Release candidate** is not automatically production-ready. A local unauthenticated task API must not be published as a public multi-user service.
+
+## Capstone requirements
+
+The Engineering Task Board must support: create, read, edit, complete and delete; durable behavior with a clearly documented source of truth; input and API validation; useful errors and accessibility; focused automated tests; documented local setup; CI gates; reviewed custom skills; a security and QA assessment.
+
+## Independent repo audit prompt
+
+```txt
+Act as an engineering lead conducting a release readiness audit.
+Inspect AGENTS.md, package.json, route handlers, UI, skill files,
+tests, CI and README. Do not edit. Produce:
+- Architecture diagram and data flow
+- Requirement-to-test traceability table
+- Security issues ranked by risk with evidence
+- Operational / observability gaps
+- Performance and accessibility questions
+- Release blockers versus follow-ups
+Cite exact files. Distinguish observed from assumed facts.
+```
+
+## Security and reliability gates
+
+Verify server-side validation, request size/error handling, no secrets tracked, appropriate authorization plan, dependency audit triage, safe logging, error UX, durable storage assumptions and backup/migration strategy. Add rate limits and authentication **before any public deployment**. Check `npm audit` findings manually; upgrades may be breaking. Never auto-upgrade everything blindly.
+
+Document a threat model: assets, entry points, untrusted inputs, trust boundaries, misuse, controls and residual risk.
+
+## Developer experience and documentation
+
+Ask Codex:
+
+```txt
+Update README for a new teammate: prerequisites, installation,
+environment variables (names only, no secrets), running locally,
+testing, build, architecture, troubleshooting, limitations, and
+how to use AGENTS.md and project skills. Do not claim a step works
+without inspecting the scripts or verifying it.
+```
+
+Create `docs/architecture.md`, `docs/release-checklist.md`, `docs/operations.md`, and `docs/adr/0001-storage.md`. Keep each document focused. Ensure docs describe what code actually does.
+
+## Full validation pass
+
+```bash
+git status
+git diff --check
+npm ci
+npm run lint
+npm run build
+npm audit
+```
+
+Run the installed test script and perform real browser tests. Document pass/fail/blocked per check. If `npm audit` flags an issue, assess exploitability and fix options; do not claim no vulnerabilities without evidence.
+
+## Deployment readiness decision
+
+Do **not** publish the unauthenticated demo API. Before deploying, require deliberate choices for authentication, authorization, persistent database, secrets, HTTPS, monitoring, error budgets, backups, migrations, rate limiting, environment separation, data protection and recovery. A local-only learning milestone is a valid capstone; cloud deployment is optional and gated on these controls.
+
+## Codex engineering playbook
+
+Use Codex for:
+
+- repo exploration and onboarding
+- ADR/architecture brainstorming
+- task decomposition, scaffolding, implementation
+- refactoring and migrations under reviewed tests
+- debugging and reproducible repair loops
+- unit/integration test suggestions
+- security review support, accessibility checks
+- documentation, API contracts, changelogs
+- Git/PR summaries, CI changes, release preparation
+- reusable skills, MCP workflows and optional subagents
+
+Keep humans accountable for: business requirements, permission grants, secrets, architecture tradeoffs, security acceptance, production actions and final release.
+
+## Final handoff prompt
+
+```txt
+Produce a release-candidate handoff with:
+summary of user-visible features; architecture; exact executed
+quality checks and outcomes; commit references; unresolved bugs;
+security and data limitations; environment/setup instructions;
+deployment prerequisites; rollback plan; prioritized next 10 tasks.
+Do not claim unperformed steps were completed.
+```
+
+## Next skills to master
+
+Study more advanced Agents SDK orchestration, evaluated skill packages, browser automation, cloud environments, deployment pipelines, database migrations, observability and cost controls. Revisit tools as the Codex CLI/IDE release changes.
+
+**Final deliverable:** a local working app and an auditable engineering portfolio, not an unsupported claim of production readiness.

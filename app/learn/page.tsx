@@ -3,13 +3,14 @@ import { ProgressBar } from "@/components/ProgressBar";
 import { requireMember } from "@/lib/auth";
 import { COHORT } from "@/lib/cohort";
 import { getCourses } from "@/lib/content";
-import { completedLessons, courseProgress } from "@/lib/progress";
+import { courseProgress, memberProgressStates } from "@/lib/progress";
 
 export const metadata = { title: "Your courses" };
 
 export default async function LearnPage() {
   const member = await requireMember();
-  const [courses, done] = await Promise.all([getCourses(), completedLessons(member.id)]);
+  const courses = await getCourses();
+  const states = await memberProgressStates(member.id, courses);
 
   const all = courses.flatMap((c) => c.lessons.map((l) => ({ ...l, courseTitle: c.title })));
   const last = member.lastLesson ? all.find((l) => l.id === member.lastLesson) : undefined;
@@ -43,13 +44,13 @@ export default async function LearnPage() {
 
       <div className="course-grid">
         {courses.map((c) => {
-          const p = courseProgress(c, done);
+          const p = courseProgress(c, states);
           return (
             <Link key={c.slug} href={`/learn/${c.slug}`} className="course-card">
               <span className="small dim" style={{ fontFamily: "var(--mono)" }}>TRACK 0{c.order} · {COHORT.courseDays} DAYS</span>
               <h3>{c.title}</h3>
               <p className="outcome">By day {COHORT.courseDays}: {c.outcome}</p>
-              <div style={{ marginTop: "auto" }}><ProgressBar completed={p.completed} total={p.total} /></div>
+              <div style={{ marginTop: "auto" }}><ProgressBar completed={p.stepsDone} total={p.steps} unit="steps" /></div>
             </Link>
           );
         })}

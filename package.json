@@ -18,7 +18,8 @@
     "db:start": "node scripts/db.mjs start",
     "db:stop": "node scripts/db.mjs stop",
     "db:reset": "node scripts/db.mjs reset",
-    "db:seed": "node scripts/db.mjs seed"
+    "db:seed": "node scripts/db.mjs seed",
+    "content:check": "node scripts/check-content.mjs"
   },
   "engines": {
     "node": ">=20"
