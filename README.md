@@ -85,6 +85,7 @@ All listed in `.env.example`. Set them in Vercel → Project → Settings → En
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Creating orders and verifying Checkout signatures |
 | `RAZORPAY_WEBHOOK_SECRET` | Webhook at `<APP_URL>/api/razorpay/webhook`, events `payment.captured` and `order.paid` |
 | `BUNNY_LIBRARY_ID`, `BUNNY_TOKEN_KEY` | Signed video embeds. Turn on token authentication in the Bunny Stream library |
+| `PLACEHOLDER_VIDEO_ID` | Optional. Shown for every lesson with no `videoId` of its own (`youtube:<id>`, `loom:<id>` or a Bunny id) |
 | `SLACK_INVITE_URL` | Sent in the welcome email after payment |
 
 ## Database
