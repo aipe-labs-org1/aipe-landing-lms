@@ -17,10 +17,14 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#0a0a0b", width: "device-width", initialScale: 1 };
 
+// Runs before first paint so the saved (or system) theme never flashes the wrong colours.
+const themeScript = `try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark"){t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}document.documentElement.dataset.theme=t}catch(e){}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           rel="stylesheet"
