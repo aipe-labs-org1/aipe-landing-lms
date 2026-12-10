@@ -30,6 +30,7 @@ Five steps per day, stored per member in `cohort.step_progress` (migration 006):
 ## Code map
 - `lib/content.ts` loads and validates MDX; `lib/sections.ts` splits `<Section name="practical">`; `lib/progress.ts` progress queries; `lib/assets.ts` and `app/learn/assets/[course]/[file]/route.ts` gated downloads (allow-list from lesson front matter only); `lib/video.ts` embeds (Bunny signed, `youtube:`, `loom:`).
 - `app/learn/[course]/[lesson]/page.tsx` two-pane lesson (`?step=`), `app/learn/actions.ts` server actions, `components/lms/*` UI, `app/courses/[course]` public landing, `app/admin/progress` team view. Styles in `app/globals.css` (`.lms*`, `.syllabus`, `.quiz`, `.clanding`). Theme: all colours are CSS variables in `:root` (dark) and `:root[data-theme="light"]`; `components/ThemeToggle.tsx` (in `Topbar`) flips `data-theme` and saves it in `localStorage.theme`; an inline script in `app/layout.tsx` sets it before paint (saved choice, else system preference). Use variables, never hard-coded colours. Code blocks stay dark in both themes.
+- Landing page `/`: hand-written `landing/index.html` served by `app/route.ts` (placeholders filled by `lib/landing.ts`). It is **light only, permanently**: its own self-contained CSS (paper/ink palette, Fraunces + Instrument Sans + JetBrains Mono), `color-scheme: light`, no theme toggle, ignores the OS dark preference. It has its own sticky header and footer (not `Topbar`). The LMS keeps the dark/light toggle.
 - `lib/cohort.ts` cohort facts, `lib/auth.ts` sessions, `lib/applications.ts` apply/accept/pay, `lib/email*.ts` Resend.
 
 ## Content
@@ -37,8 +38,16 @@ Lessons: `content/<course>/<n>-<slug>.mdx`, assets in `content/<course>/assets/`
 Status: Codex Days 1-7 and Claude Code Days 1-7 imported from Notion, all now `status: ready` (published 2026-12-09), each with a 5-question quiz. Codex Days 1-6 quizzes came from Notion; Claude Code Days 1-7 and Codex Day 7 quizzes were written by Claude from the lesson text and need human review. Prompt packs exist for Codex Days 1-7 and Claude Code Days 1, 3, 5, 6. Marketing and Scalable Engineering have no Notion content yet. Imports were not diffed against Notion; images are not imported; Mermaid stays as code.
 Do not mark new content `ready` without the user's say-so.
 
-## GitHub
-Repo `aipe-labs-org1/aipe-landing-lms`, work branch `lms-daily-steps`, PR #41 (unmerged), base `main`. Epic #4, launch tracker #17, Notion import #40, Slack/onboarding automation #31. Update issues as work lands.
+## GitHub and workflow
+Repo `aipe-labs-org1/aipe-landing-lms`, base branch `main`. Epic #4, launch tracker #17, Notion import #40, Slack/onboarding automation #31. PRs #41, #42, #43 merged; landing redesign PR open.
+
+**For every piece of major work:**
+1. Start from a clean, current `main`: `git fetch origin`, then branch from `origin/main` (rebase an existing branch onto it). Carry over uncommitted changes with stash if needed.
+2. Create a local branch (`git checkout -b <topic> origin/main`); never commit to `main` directly.
+3. Run `npm run typecheck`, `npm test`, `npm run content:check`, `npm run build`. Commit and push all changes for the work (not unrelated untracked files such as editor workspace files), open a PR, and reference the GitHub issue (`Refs #n` / `Closes #n`) and comment on it so it is tagged.
+4. Merge the PR (squash) unless the user asks to wait for review. Then update issues and the matching sections of this file.
+
+Production changes (migrations, env vars, deploys) still need the user's go-ahead each time; merging to `main` is not a production migration.
 
 ## Open items (update as they close)
 - Real videos (all lessons currently show the placeholder); PDFs, skills, templates (user will provide later); human review and publishing of drafts; phone-layout and keyboard check; instructors and `learn` metadata in `course.json`; Razorpay webhook URL, DMARC, `www` redirect, #31 Slack automation, #1 dates, #12, #10, #20, #5.
