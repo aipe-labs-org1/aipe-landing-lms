@@ -8,9 +8,11 @@ import { sendEmail, type Email } from "./email";
 import { emailStatus, type EmailKind } from "./email-status";
 import * as emails from "./emails";
 import { adminEmails, appUrl } from "./env";
+import { inviteToSlack, removeMemberFromSlack } from "./slack-onboarding";
+import type { ChannelStatus, InviteStatus, SlackStep } from "./slack-flow";
 import { newToken } from "./tokens";
 
-export type Status = "submitted" | "waitlist" | "accepted" | "rejected" | "expired" | "paid" | "refund_needed";
+export type Status = "submitted" | "waitlist" | "accepted" | "rejected" | "expired" | "paid" | "refund_needed" | "refunded";
 
 export type Application = {
   id: string;
@@ -28,6 +30,13 @@ export type Application = {
   paid_at: Date | null;
   created_at: Date;
   updated_at: Date;
+  // Slack onboarding (#31, migration 007)
+  slack_user_id: string | null;
+  slack_invite_status: InviteStatus | null;
+  slack_community_status: ChannelStatus | null;
+  slack_cohort_status: ChannelStatus | null;
+  slack_last_attempt_at: Date | null;
+  slack_error: string | null;
 };
 
 type Tx = postgres.TransactionSql | postgres.Sql;
@@ -222,7 +231,7 @@ export async function fulfillPayment(input: {
     await lockCohort(tx);
     const [app] = (await tx`select * from cohort.applications where razorpay_order_id = ${input.orderId} for update`) as unknown as Application[];
     if (!app) return { status: "unknown_order" as const };
-    if (app.status === "paid" || app.status === "refund_needed") return { status: "already_paid" as const, email: app.email };
+    if (app.status === "paid" || app.status === "refund_needed" || app.status === "refunded") return { status: "already_paid" as const, email: app.email };
 
     const { paid } = await seatCounts(tx);
     if (paid >= COHORT.seatCap) {
@@ -249,7 +258,10 @@ export async function fulfillPayment(input: {
   if (outcome.status === "granted" && "app" in outcome && outcome.app) {
     // Only the first fulfilment for an order gets here (row lock + status check above), and the fixed
     // idempotency key stops a second welcome even if that ever changed.
+    // Onboarding (#31), pay-first: welcome email (LMS login link + Slack invite link), then Slack channels.
+    // Each step logs its own result and never throws, so one failing can't block the other.
     await sendWelcomeEmail(outcome.app, { once: true });
+    await inviteToSlack(outcome.app);
   }
   return { status: outcome.status, email: outcome.email };
 }
@@ -262,6 +274,45 @@ async function sendWelcomeEmail(app: Application, opts: { once?: boolean } = {})
 export async function attachOrder(appId: string, orderId: string) {
   await db()`update cohort.applications set razorpay_order_id = ${orderId}, updated_at = now() where id = ${appId}`;
   await log(db(), appId, "order_created", "applicant", { orderId });
+}
+
+// ---------- Onboarding: Slack and offboarding (#31) ----------
+
+/** Admin Slack retries for a paid member: the whole invite, or just the community or cohort channel. */
+export async function retrySlack(id: string, actor: string, step: SlackStep = "invite"): Promise<DecisionResult> {
+  const [app] = (await db()`select id, email, status from cohort.applications where id = ${id} and cohort = ${COHORT.id}`) as unknown as Application[];
+  if (!app || app.status !== "paid") return { ok: false, error: "Only paid members are added to Slack." };
+  const r = await inviteToSlack(app, { actor, steps: [step] });
+  if (!r.ok) return { ok: false, error: `Slack failed again: ${r.error}` };
+  if (r.status === "skipped") return { ok: false, error: "SLACK_BOT_TOKEN is not set." };
+  if (r.status === "pending") return { ok: false, error: `${app.email} isn't in the Slack workspace yet. They'll be added automatically when they join with that email.` };
+  if (r.status === "invited") return { ok: false, error: `${app.email} has a Slack invitation and hasn't accepted it yet. They'll be added when they join.` };
+  return { ok: true };
+}
+
+/**
+ * Revokes a paid member after a refund: no more LMS login (enrollment and sessions), seat freed,
+ * removed from the cohort Slack channel. The refund itself is done in the Razorpay dashboard.
+ */
+export async function revokeMember(id: string, actor: string): Promise<DecisionResult> {
+  const app = await db().begin(async (tx) => {
+    const [row] = (await tx`
+      update cohort.applications set status = 'refunded', updated_at = now()
+      where id = ${id} and cohort = ${COHORT.id} and status in ('paid', 'refund_needed')
+      returning *`) as unknown as Application[];
+    if (!row) return null;
+    await tx`
+      update cohort.enrollments set status = 'refunded'
+      where cohort = ${COHORT.id} and user_id in (select id from cohort.users where email = ${row.email})`;
+    await tx`delete from cohort.sessions where email = ${row.email}`;
+    await log(tx, id, "revoked", actor);
+    return row;
+  });
+  // Already refunded: running it again only retries the Slack removal, so offboarding is safe to repeat.
+  const target = app ?? ((await db()`select id from cohort.applications where id = ${id} and cohort = ${COHORT.id} and status = 'refunded'`) as unknown as { id: string }[])[0];
+  if (!target) return { ok: false, error: "Only paid (or refund-needed) members can be revoked." };
+  const r = await removeMemberFromSlack(target, actor);
+  return r.ok ? { ok: true } : { ok: false, error: `Access revoked, but Slack removal failed: ${r.error}` };
 }
 
 // ---------- Email failures and delivery (#29) ----------

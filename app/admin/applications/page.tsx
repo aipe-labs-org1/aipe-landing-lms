@@ -2,11 +2,14 @@ import Link from "next/link";
 import { expireStale, listApplications, seatCounts, type Status } from "@/lib/applications";
 import { COHORT, formatDate } from "@/lib/cohort";
 import { emailStatus, KIND_LABEL } from "@/lib/email-status";
-import { decide } from "../actions";
+import { slackConfigured } from "@/lib/slack";
+import type { ChannelStatus, InviteStatus } from "@/lib/slack-flow";
+import { channelOverview } from "@/lib/slack-onboarding";
+import { decide, slackAdmin } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-type Row = { status: Status; mail: ReturnType<typeof emailStatus> };
+type Row = { status: Status; mail: ReturnType<typeof emailStatus>; slack_invite_status: InviteStatus | null };
 const emailProblem = (a: Row) => a.mail.failed.length > 0 || a.mail.bounced.length > 0;
 
 const TABS: { key: string; label: string; match: (a: Row) => boolean }[] = [
@@ -14,9 +17,10 @@ const TABS: { key: string; label: string; match: (a: Row) => boolean }[] = [
   { key: "accepted", label: "Awaiting payment", match: (a) => a.status === "accepted" },
   { key: "paid", label: "Paid", match: (a) => a.status === "paid" },
   { key: "waitlist", label: "Waitlist", match: (a) => a.status === "waitlist" },
-  { key: "closed", label: "Rejected / expired", match: (a) => a.status === "rejected" || a.status === "expired" },
+  { key: "closed", label: "Rejected / expired / refunded", match: (a) => ["rejected", "expired", "refunded"].includes(a.status) },
   { key: "problem", label: "Refund needed", match: (a) => a.status === "refund_needed" },
   { key: "email", label: "Email problems", match: emailProblem },
+  { key: "slack", label: "Not in Slack", match: (a) => a.status === "paid" && a.slack_invite_status !== "joined" },
   { key: "all", label: "All", match: () => true },
 ];
 
@@ -26,7 +30,19 @@ const DONE_TEXT: Record<string, string> = {
   reject: "Rejected. Email sent.",
   resend: "Payment email sent again.",
   resend_email: "Email sent again.",
+  slack_retry: "In both Slack channels now.",
+  revoke: "Access revoked: LMS login removed, seat freed, removed from the cohort Slack channel. Refund the payment in Razorpay.",
 };
+
+const SLACK_TEXT: Record<InviteStatus | "none", string> = {
+  joined: "Slack: in both channels",
+  pending: "Slack: not in the workspace yet (invite link sent)",
+  invited: "Slack: workspace invite sent, not accepted yet",
+  failed: "Slack: failed",
+  none: "Slack: not started",
+};
+const CHANNEL_TEXT: Record<ChannelStatus, string> = { added: "added", already: "in", failed: "failed", removed: "removed" };
+const channelOk = (s: ChannelStatus | null) => s === "added" || s === "already";
 
 function ago(d: Date): string {
   const h = Math.floor((Date.now() - new Date(d).getTime()) / 36e5);
@@ -35,11 +51,13 @@ function ago(d: Date): string {
 
 export default async function ApplicationsPage({
   searchParams,
-}: { searchParams: Promise<{ status?: string; error?: string; done?: string }> }) {
-  const { status = "todo", error, done } = await searchParams;
+}: { searchParams: Promise<{ status?: string; error?: string; done?: string; note?: string }> }) {
+  const { status = "todo", error, done, note } = await searchParams;
   await expireStale();
-  const [rawApps, seats] = await Promise.all([listApplications(), seatCounts()]);
+  const [rawApps, seats, channels] = await Promise.all([listApplications(), seatCounts(), channelOverview()]);
   const apps = rawApps.map((a) => ({ ...a, mail: emailStatus(a.events) }));
+  const slackOn = slackConfigured();
+  const notInSlack = apps.filter((a) => a.status === "paid" && a.slack_invite_status !== "joined").length;
   const tab = TABS.find((t) => t.key === status) ?? TABS[0];
   const rows = apps.filter((a) => tab.match(a));
   const overdue = apps.filter((a) => a.status === "submitted" && Date.now() - new Date(a.created_at).getTime() > OVERDUE_HOURS * 36e5).length;
@@ -67,6 +85,43 @@ export default async function ApplicationsPage({
 
       {error && <div className="notice err" style={{ marginBottom: 16 }}>{error}</div>}
       {done && DONE_TEXT[done] && <div className="notice ok" style={{ marginBottom: 16 }}>{DONE_TEXT[done]}</div>}
+      {note && <div className="notice ok" style={{ marginBottom: 16 }}>{note}</div>}
+
+      <form action={slackAdmin} className="card" style={{ marginBottom: 16 }}>
+        <input type="hidden" name="tab" value={tab.key} />
+        <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 8 }}>
+          <strong>Cohort setup: Slack</strong>
+          {slackOn && (
+            <span className="row" style={{ gap: 8 }}>
+              <span className="small" style={{ color: notInSlack ? "var(--amber)" : undefined }}>{notInSlack} paid not in Slack</span>
+              <button className="btn sm ghost" name="action" value="setup">Create / repair channels</button>
+              <button className="btn sm ghost" name="action" value="sync" disabled={!notInSlack}>Sync Slack</button>
+            </span>
+          )}
+        </div>
+        {!slackOn && (
+          <p className="small muted" style={{ margin: "0 0 8px" }}>
+            Off: set SLACK_BOT_TOKEN to add paid members to the channels automatically. Until then the welcome email only carries SLACK_INVITE_URL.
+          </p>
+        )}
+        <div className="table-scroll">
+          <table className="data">
+            <thead><tr><th>Cohort</th><th>Channel</th><th>Status</th><th>Members</th></tr></thead>
+            <tbody>
+              {channels.map((c) => (
+                <tr key={c.kind}>
+                  <td>{c.label}</td>
+                  <td>{c.url ? <a href={c.url} target="_blank" rel="noopener">#{c.name}</a> : `#${c.name}`}</td>
+                  <td className="small" style={{ color: c.status === "ok" ? "var(--green)" : "var(--amber)" }}>
+                    {c.status === "ok" ? "Created" : c.status === "not_created" ? "Not created yet (created on the first payment, or click Create)" : c.error}
+                  </td>
+                  <td>{c.members ?? "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </form>
       {full && <div className="notice warn" style={{ marginBottom: 16 }}>Every seat is paid or held. Accepting more is blocked until someone&apos;s payment window expires.</div>}
 
       <nav className="tabs">
@@ -107,6 +162,19 @@ export default async function ApplicationsPage({
                         <div className="small dim">pay by {formatDate(new Date(a.pay_deadline).toISOString(), true)}</div>
                       )}
                       {a.razorpay_payment_id && <div className="small dim">{a.razorpay_payment_id}</div>}
+                      {(a.status === "paid" || a.status === "refunded") && (slackOn || a.slack_invite_status) && (
+                        <div className="small slack-state">
+                          <div style={{ color: a.slack_invite_status === "joined" ? "var(--green)" : "var(--amber)" }}>{SLACK_TEXT[a.slack_invite_status ?? "none"]}</div>
+                          {(a.slack_community_status || a.slack_cohort_status) && (
+                            <div className="dim">
+                              community {a.slack_community_status ? CHANNEL_TEXT[a.slack_community_status] : "–"} · cohort {a.slack_cohort_status ? CHANNEL_TEXT[a.slack_cohort_status] : "–"}
+                            </div>
+                          )}
+                          {a.slack_user_id && <div className="dim">user {a.slack_user_id}</div>}
+                          {a.slack_last_attempt_at && <div className="dim">last try {ago(a.slack_last_attempt_at)}</div>}
+                          {a.slack_error && <div style={{ color: "var(--amber)" }}>{a.slack_error}</div>}
+                        </div>
+                      )}
                       {a.mail.failed.map((f) => (
                         <div key={f.kind} className="small" style={{ color: "var(--amber)" }} title={f.error ?? undefined}>
                           {KIND_LABEL[f.kind]} email failed
@@ -136,6 +204,25 @@ export default async function ApplicationsPage({
                         )}
                         {a.status === "accepted" && (
                           <button className="btn sm ghost" name="action" value="resend">Resend link</button>
+                        )}
+                        {a.status === "paid" && slackOn && a.slack_invite_status !== "joined" && (
+                          <button className="btn sm ghost" name="action" value="slack_retry:invite">Retry Slack invite</button>
+                        )}
+                        {a.status === "paid" && slackOn && a.slack_user_id && !channelOk(a.slack_community_status) && (
+                          <button className="btn sm ghost" name="action" value="slack_retry:community">Retry community channel</button>
+                        )}
+                        {a.status === "paid" && slackOn && a.slack_user_id && !channelOk(a.slack_cohort_status) && (
+                          <button className="btn sm ghost" name="action" value="slack_retry:cohort">Retry cohort channel</button>
+                        )}
+                        {a.status === "refunded" && slackOn && a.slack_cohort_status !== "removed" && a.slack_error && (
+                          <button className="btn sm ghost" name="action" value="revoke">Retry Slack removal</button>
+                        )}
+                        {(a.status === "paid" || a.status === "refund_needed") && (
+                          <details className="small">
+                            <summary>Refunded?</summary>
+                            <p className="dim">Refund in Razorpay first. This removes their LMS login, frees the seat and removes them from the cohort Slack channel.</p>
+                            <button className="btn sm danger" name="action" value="revoke">Revoke access</button>
+                          </details>
                         )}
                         {a.mail.failed.filter((f) => !(f.kind === "payment_link" && a.status === "accepted")).map((f) => (
                           <button key={f.kind} className="btn sm ghost" name="action" value={`resend_email:${f.kind}`}>
