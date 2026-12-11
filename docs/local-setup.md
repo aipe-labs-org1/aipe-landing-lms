@@ -93,7 +93,7 @@ All optional locally; without them the app still runs.
 | Payment | Razorpay **test** keys: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` |
 | Protected video | `BUNNY_LIBRARY_ID`, `BUNNY_TOKEN_KEY`. Loom (`loom:<id>`) and YouTube (`youtube:<id>`) lessons work without keys |
 | Welcome-email Slack link | `SLACK_INVITE_URL` |
-| Slack channel automation | `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET` from a Slack app in a **test** workspace. See [slack-setup.md](slack-setup.md) |
+| Slack channel automation | `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET` (and `SLACK_COMMUNITY_CHANNEL_ID` for that workspace's community channel) from a Slack app in a **test** workspace, never the production one. Or `SLACK_API_URL` pointing at a fake Slack. See [slack-setup.md](slack-setup.md#test-locally) |
 
 Restart the app after changing `.env.local`.
 

@@ -1,21 +1,30 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-// Slack Web API helpers for member onboarding (#31). Plain fetch, no SDK, no DB, so it can be unit
-// tested with a mocked fetch. Everything here is safe to call twice: channels are looked up by name
-// before they're created, and "already in channel" counts as success.
+// Slack Web API service for member onboarding (#31). Plain fetch, no SDK and no database, so every
+// function can be unit tested with a mocked fetch. Everything here is safe to call twice: channels are
+// looked up before they're created, and "already in channel" / "not in channel" count as success.
 //
 // Bot token scopes (Slack app → OAuth & Permissions):
 //   channels:read, channels:manage, channels:join, channels:write.invites, channels:write.topic,
 //   chat:write, pins:write, users:read, users:read.email
-// Event subscription (for members who join the workspace after paying): team_join.
+//   (+ groups:read, groups:write, groups:write.invites if SLACK_COMMUNITY_CHANNEL_ID is a private channel)
+// Event subscription (members who join the workspace after paying): team_join.
+// Optional, Enterprise Grid only: SLACK_ADMIN_TOKEN (user token, admin.users:write) for admin.users.invite.
 
 export const COMMUNITY_CHANNEL_DEFAULT = "aipelabs-community";
 
-/** "cohort-1" → "aipelabs-cohort-01", "cohort-12" → "aipelabs-cohort-12". */
-export function cohortChannelName(cohortId: string): string {
-  const m = /(\d+)$/.exec(cohortId);
-  if (!m) throw new Error(`Cohort id "${cohortId}" has no number`);
-  return `aipelabs-cohort-${m[1].padStart(2, "0")}`;
+/** 1 → "aipelabs-cohort-01", "cohort-12" → "aipelabs-cohort-12". */
+export function cohortChannelName(cohort: number | string): string {
+  const n = typeof cohort === "number" ? cohort : Number(/(\d+)$/.exec(cohort)?.[1]);
+  if (!Number.isInteger(n) || n < 1) throw new Error(`Cohort "${cohort}" has no number`);
+  return `aipelabs-cohort-${String(n).padStart(2, "0")}`;
+}
+
+/** "cohort-3" → 3. */
+export function cohortNumber(cohortId: string): number {
+  const n = Number(/(\d+)$/.exec(cohortId)?.[1]);
+  if (!Number.isInteger(n) || n < 1) throw new Error(`Cohort id "${cohortId}" has no number`);
+  return n;
 }
 
 export function communityChannelName(): string {
@@ -25,36 +34,108 @@ export function communityChannelName(): string {
 export class SlackError extends Error {
   method: string;
   code: string;
-  constructor(method: string, code: string) {
-    super(`Slack ${method}: ${code}`);
+  needed?: string;
+  constructor(method: string, code: string, needed?: string) {
+    super(`Slack ${method}: ${code}${needed ? ` (needs ${needed})` : ""}`);
     this.method = method;
     this.code = code;
+    this.needed = needed;
   }
 }
 
-type SlackOpts = { token?: string; fetchImpl?: typeof fetch };
+const HINTS: Record<string, string> = {
+  not_authed: "SLACK_BOT_TOKEN is missing.",
+  invalid_auth: "SLACK_BOT_TOKEN is invalid or was revoked. Reinstall the Slack app and update the token in Vercel.",
+  token_revoked: "The Slack token was revoked. Reinstall the Slack app and update the token in Vercel.",
+  account_inactive: "The Slack app's token is inactive. Reinstall the app and update the token in Vercel.",
+  missing_scope: "The Slack app is missing a permission. Add it under OAuth & Permissions, reinstall the app, and retry.",
+  channel_not_found: "The bot can't see that channel. For a private channel, run /invite @<bot> in it; otherwise use Create / repair channels.",
+  not_in_channel: "The bot isn't in that channel. Use Create / repair channels, or /invite the bot in Slack.",
+  is_archived: "The channel is archived. Unarchive it in Slack, then retry.",
+  ratelimited: "Slack rate limit: still limited after several retries. Retry in a minute.",
+  network_error: "Couldn't reach Slack. Retry in a minute.",
+  user_is_restricted: "This person is a guest account in Slack, so the bot can't add them. Make them a full member.",
+  user_is_ultra_restricted: "This person is a single-channel guest in Slack, so the bot can't add them. Make them a full member.",
+  cant_invite: "Slack refused the invite (guest account or workspace settings).",
+  cant_kick_self: "The bot can't remove itself.",
+  restricted_action: "Workspace settings stop the bot from doing this (Slack admin → Settings & permissions).",
+  invalid_email: "That email address isn't valid.",
+};
+
+/** One line an admin can act on: what went wrong and what to do. */
+export function describeSlackError(err: unknown): string {
+  if (err instanceof SlackError) {
+    const hint = HINTS[err.code] ?? (err.code.startsWith("http_") ? "Slack had a server error. Retry in a minute." : "Slack refused the request.");
+    return `${hint} [${err.method}: ${err.code}${err.needed ? `, needs ${err.needed}` : ""}]`;
+  }
+  return err instanceof Error ? err.message : String(err);
+}
+
+export type SlackOpts = {
+  token?: string;
+  fetchImpl?: typeof fetch;
+  /** Waits between retries for 429, 5xx and network errors. Default 1s, 2s, 4s. */
+  retryDelaysMs?: number[];
+  sleep?: (ms: number) => Promise<void>;
+};
+
+/** SLACK_API_URL points the app at a fake Slack for local testing; production leaves it unset. */
+const apiBase = () => (process.env.SLACK_API_URL || "https://slack.com/api").replace(/\/$/, "");
+
+const DEFAULT_DELAYS_MS = [1000, 2000, 4000];
+const MAX_RETRY_AFTER_MS = 20_000;
+const TIMEOUT_MS = 10_000;
 
 export function slackConfigured(): boolean {
   return !!process.env.SLACK_BOT_TOKEN;
 }
 
+/**
+ * Calls a Slack Web API method. Retries with exponential backoff on rate limits (honouring
+ * Retry-After), 5xx and network errors; never retries a Slack error such as missing_scope.
+ * The token only goes in the Authorization header and never appears in errors.
+ */
 export async function slackApi<T = Record<string, unknown>>(method: string, body: Record<string, unknown>, opts: SlackOpts = {}): Promise<T> {
   const token = opts.token ?? process.env.SLACK_BOT_TOKEN;
-  if (!token) throw new SlackError(method, "SLACK_BOT_TOKEN is not set");
-  const res = await (opts.fetchImpl ?? fetch)(`https://slack.com/api/${method}`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=utf-8" },
-    body: JSON.stringify(body),
-  });
-  if (res.status === 429) throw new SlackError(method, "ratelimited");
-  const json = (await res.json()) as { ok: boolean; error?: string } & T;
-  if (!json.ok) throw new SlackError(method, json.error ?? `http_${res.status}`);
-  return json;
+  if (!token) throw new SlackError(method, "not_authed");
+  const delays = opts.retryDelaysMs ?? DEFAULT_DELAYS_MS;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+
+  for (let attempt = 0; ; attempt++) {
+    const canRetry = attempt < delays.length;
+    let res: Response;
+    try {
+      res = await (opts.fetchImpl ?? fetch)(`${apiBase()}/${method}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=utf-8" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch {
+      if (canRetry) { await sleep(delays[attempt]); continue; }
+      throw new SlackError(method, "network_error");
+    }
+    if (res.status === 429 || res.status >= 500) {
+      if (canRetry) {
+        const retryAfter = Number(res.headers.get("retry-after"));
+        await sleep(res.status === 429 && retryAfter > 0 ? Math.min(retryAfter * 1000, MAX_RETRY_AFTER_MS) : delays[attempt]);
+        continue;
+      }
+      throw new SlackError(method, res.status === 429 ? "ratelimited" : `http_${res.status}`);
+    }
+    const json = (await res.json()) as { ok: boolean; error?: string; needed?: string } & T;
+    if (json.ok) return json;
+    if (json.error === "ratelimited" && canRetry) { await sleep(delays[attempt]); continue; }
+    throw new SlackError(method, json.error ?? `http_${res.status}`, json.needed);
+  }
 }
 
-type Channel = { id: string; name: string; is_member?: boolean; is_archived?: boolean };
+// ---------- Channels ----------
 
-export async function findChannelByName(name: string, opts: SlackOpts = {}): Promise<Channel | null> {
+export type Channel = { id: string; name: string; is_member?: boolean; is_archived?: boolean; is_private?: boolean; num_members?: number };
+
+/** Public channel by name, or null. */
+export async function getChannelByName(name: string, opts: SlackOpts = {}): Promise<Channel | null> {
   let cursor = "";
   for (let page = 0; page < 50; page++) {
     const r = await slackApi<{ channels: Channel[]; response_metadata?: { next_cursor?: string } }>(
@@ -70,54 +151,91 @@ export async function findChannelByName(name: string, opts: SlackOpts = {}): Pro
   return null;
 }
 
+/** Channel by id, with its member count. */
+export async function getChannelById(id: string, opts: SlackOpts = {}): Promise<Channel> {
+  const r = await slackApi<{ channel: Channel }>("conversations.info", { channel: id, include_num_members: true }, opts);
+  return r.channel;
+}
+
+export type ChannelSetup = { topic?: string; welcome?: string };
+export type EnsuredChannel = { id: string; name: string; created: boolean };
+
 /**
- * Finds the public channel by name, or creates it. The bot joins it if it isn't a member yet
- * (it must be a member to invite people). On creation, sets the topic and posts and pins the welcome.
+ * Finds the public channel by name, or creates it. The bot joins it if it isn't a member yet (it must
+ * be a member to add people). A new channel gets the topic, and the welcome message is posted and pinned.
  */
-export async function ensureChannel(
-  name: string,
-  setup: { topic?: string; welcome?: string } = {},
-  opts: SlackOpts = {},
-): Promise<{ id: string; created: boolean }> {
-  const existing = await findChannelByName(name, opts);
+export async function ensureChannel(name: string, setup: ChannelSetup = {}, opts: SlackOpts = {}): Promise<EnsuredChannel> {
+  const existing = await getChannelByName(name, opts);
   if (existing) {
     if (existing.is_member === false) await slackApi("conversations.join", { channel: existing.id }, opts);
-    return { id: existing.id, created: false };
+    return { id: existing.id, name, created: false };
   }
   let id: string;
   try {
     const r = await slackApi<{ channel: Channel }>("conversations.create", { name, is_private: false }, opts);
     id = r.channel.id;
   } catch (err) {
-    // Lost a race with another request, or list missed it: look it up again.
+    // Lost a race with another request, or the list missed it: look it up again instead of failing.
     if (err instanceof SlackError && err.code === "name_taken") {
-      const again = await findChannelByName(name, opts);
-      if (again) return { id: again.id, created: false };
+      const again = await getChannelByName(name, opts);
+      if (again) {
+        if (again.is_member === false) await slackApi("conversations.join", { channel: again.id }, opts);
+        return { id: again.id, name, created: false };
+      }
     }
     throw err;
   }
-  if (setup.topic) await slackApi("conversations.setTopic", { channel: id, topic: setup.topic }, opts);
+  if (setup.topic) await slackApi("conversations.setTopic", { channel: id, topic: setup.topic.slice(0, 250) }, opts);
   if (setup.welcome) {
     const msg = await slackApi<{ ts: string }>("chat.postMessage", { channel: id, text: setup.welcome }, opts);
     await slackApi("pins.add", { channel: id, timestamp: msg.ts }, opts).catch(() => {}); // pin is nice-to-have
   }
-  return { id, created: true };
+  return { id, name, created: true };
 }
 
+/** Creates (or finds) #aipelabs-cohort-NN. Idempotent. */
+export function createCohortChannel(cohort: number | string, setup: ChannelSetup = {}, opts: SlackOpts = {}): Promise<EnsuredChannel> {
+  return ensureChannel(cohortChannelName(cohort), setup, opts);
+}
+
+/**
+ * The community channel. With SLACK_COMMUNITY_CHANNEL_ID set, uses that existing channel (the bot joins
+ * it if public; a private one needs /invite @bot) and never changes its topic. Otherwise finds or
+ * creates #aipelabs-community by name.
+ */
+export async function createCommunityChannel(
+  setup: ChannelSetup = {},
+  opts: SlackOpts = {},
+  channelId = process.env.SLACK_COMMUNITY_CHANNEL_ID,
+): Promise<EnsuredChannel> {
+  if (channelId) {
+    const c = await getChannelById(channelId, opts);
+    if (c.is_archived) throw new SlackError("conversations.info", "is_archived");
+    if (c.is_member === false) {
+      if (c.is_private) throw new SlackError("conversations.invite", "not_in_channel");
+      await slackApi("conversations.join", { channel: c.id }, opts);
+    }
+    return { id: c.id, name: c.name, created: false };
+  }
+  return ensureChannel(communityChannelName(), setup, opts);
+}
+
+// ---------- Members ----------
+
 /** Slack user id for an email, or null if that email isn't in the workspace yet. */
-export async function lookupUserByEmail(email: string, opts: SlackOpts = {}): Promise<string | null> {
+export async function getSlackUserByEmail(email: string, opts: SlackOpts = {}): Promise<string | null> {
   try {
-    const r = await slackApi<{ user: { id: string } }>("users.lookupByEmail", { email }, opts);
-    return r.user.id;
+    const r = await slackApi<{ user: { id: string; deleted?: boolean } }>("users.lookupByEmail", { email }, opts);
+    return r.user.deleted ? null : r.user.id;
   } catch (err) {
     if (err instanceof SlackError && err.code === "users_not_found") return null;
     throw err;
   }
 }
 
-export async function addToChannel(channel: string, user: string, opts: SlackOpts = {}): Promise<"added" | "already"> {
+export async function addUserToChannel(userId: string, channelId: string, opts: SlackOpts = {}): Promise<"added" | "already"> {
   try {
-    await slackApi("conversations.invite", { channel, users: user }, opts);
+    await slackApi("conversations.invite", { channel: channelId, users: userId }, opts);
     return "added";
   } catch (err) {
     if (err instanceof SlackError && err.code === "already_in_channel") return "already";
@@ -125,12 +243,39 @@ export async function addToChannel(channel: string, user: string, opts: SlackOpt
   }
 }
 
-export async function removeFromChannel(channel: string, user: string, opts: SlackOpts = {}): Promise<"removed" | "not_there"> {
+export async function removeUserFromChannel(userId: string, channelId: string, opts: SlackOpts = {}): Promise<"removed" | "not_there"> {
   try {
-    await slackApi("conversations.kick", { channel, user }, opts);
+    await slackApi("conversations.kick", { channel: channelId, user: userId }, opts);
     return "removed";
   } catch (err) {
     if (err instanceof SlackError && err.code === "not_in_channel") return "not_there";
+    throw err;
+  }
+}
+
+/** Errors that mean "this workspace or token can't invite through the API": fall back to the invite link. */
+const ADMIN_INVITE_UNSUPPORTED = new Set([
+  "not_allowed_token_type", "not_an_admin", "not_an_enterprise", "feature_not_enabled", "missing_scope",
+  "team_not_found", "not_allowed", "paid_teams_only", "no_permission", "unknown_method", "invalid_auth", "not_authed",
+]);
+const ADMIN_INVITE_ALREADY = new Set(["already_invited", "user_already_invited", "already_in_team", "already_in_team_invited_user"]);
+
+/**
+ * Workspace invite through admin.users.invite, which only Enterprise Grid allows (org-admin user
+ * token with admin.users:write). "unsupported" means use the invite-link fallback instead.
+ */
+export async function adminInviteToWorkspace(
+  email: string,
+  channelIds: string[],
+  admin: { token: string; teamId: string },
+  opts: SlackOpts = {},
+): Promise<"invited" | "already" | "unsupported"> {
+  try {
+    await slackApi("admin.users.invite", { team_id: admin.teamId, email, channel_ids: channelIds.join(","), resend: false }, { ...opts, token: admin.token });
+    return "invited";
+  } catch (err) {
+    if (err instanceof SlackError && ADMIN_INVITE_ALREADY.has(err.code)) return "already";
+    if (err instanceof SlackError && ADMIN_INVITE_UNSUPPORTED.has(err.code)) return "unsupported";
     throw err;
   }
 }
@@ -156,40 +301,7 @@ export function verifySlackSignature(
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-// ---------- Per-member status, from the application's event log ----------
-
-export type SlackState = "none" | "added" | "pending" | "failed" | "removed";
-export type SlackStatus = { state: SlackState; at: Date | null; userId: string | null; error: string | null };
-type Ev = { action: string; created_at: Date | string; detail?: Record<string, unknown> | null };
-
-const STATE_BY_ACTION: Record<string, SlackState> = {
-  slack_added: "added",
-  slack_pending: "pending",
-  slack_failed: "failed",
-  slack_removed: "removed",
-};
-
-/**
- * Latest Slack onboarding state for an application.
- * added: in the community and cohort channels. pending: paid, but their email isn't in the Slack
- * workspace yet (they got the invite link; the team_join event or a sync adds them later).
- */
-export function slackStatus(events: Ev[]): SlackStatus {
-  let latest: Ev | null = null;
-  for (const e of events) {
-    if (!(e.action in STATE_BY_ACTION)) continue;
-    if (!latest || new Date(e.created_at).getTime() >= new Date(latest.created_at).getTime()) latest = e;
-  }
-  if (!latest) return { state: "none", at: null, userId: null, error: null };
-  return {
-    state: STATE_BY_ACTION[latest.action],
-    at: new Date(latest.created_at),
-    userId: (latest.detail?.user_id as string) ?? null,
-    error: (latest.detail?.error as string) ?? null,
-  };
-}
-
-/** Opens the channel in Slack (works for any workspace the viewer is signed in to). */
+/** Opens the channel in Slack. */
 export function slackChannelUrl(channelId: string): string {
   const team = process.env.SLACK_TEAM_ID;
   return team ? `https://app.slack.com/client/${team}/${channelId}` : `https://slack.com/app_redirect?channel=${channelId}`;

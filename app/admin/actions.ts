@@ -4,9 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { acceptApplication, rejectApplication, resendFailedEmail, resendPaymentEmail, retrySlack, revokeMember } from "@/lib/applications";
 import { setupSlackChannels, syncSlackMembers } from "@/lib/slack-onboarding";
-import { slackConfigured } from "@/lib/slack";
+import { describeSlackError, slackConfigured } from "@/lib/slack";
 import { requireAdmin } from "@/lib/auth";
 import { isEmailKind } from "@/lib/email-status";
+import type { SlackStep } from "@/lib/slack-flow";
+
+const isSlackStep = (s: string): s is SlackStep => s === "invite" || s === "community" || s === "cohort";
 
 export async function decide(form: FormData): Promise<void> {
   const actor = await requireAdmin();
@@ -20,7 +23,7 @@ export async function decide(form: FormData): Promise<void> {
     : action === "accept" ? await acceptApplication(id, actor)
     : action === "reject" ? await rejectApplication(id, actor)
     : action === "resend" ? await resendPaymentEmail(id, actor)
-    : action === "slack_retry" ? await retrySlack(id, actor)
+    : verb === "slack_retry" ? (isSlackStep(kind || "invite") ? await retrySlack(id, actor, (kind || "invite") as SlackStep) : { ok: false as const, error: "Unknown Slack step." })
     : action === "revoke" ? await revokeMember(id, actor)
     : { ok: false as const, error: "Unknown action." };
 
@@ -40,13 +43,13 @@ export async function slackAdmin(form: FormData): Promise<void> {
     if (!slackConfigured()) throw new Error("SLACK_BOT_TOKEN is not set.");
     if (action === "setup") {
       const r = await setupSlackChannels();
-      params.set("note", r.created.length ? `Created ${r.created.map((n) => "#" + n).join(", ")}.` : "Slack channels already exist.");
+      params.set("note", r.created.length ? `Created ${r.created.map((n) => "#" + n).join(", ")}.` : "Slack channels exist and the bot is in both.");
     } else if (action === "sync") {
       const r = await syncSlackMembers(actor);
-      params.set("note", `Slack sync: ${r.added} added, ${r.pending} not in the workspace yet, ${r.failed} failed.`);
+      params.set("note", `Slack sync: ${r.joined} in both channels, ${r.pending + r.invited} not in the workspace yet, ${r.failed} failed.`);
     } else throw new Error("Unknown action.");
   } catch (err) {
-    params.set("error", err instanceof Error ? err.message : String(err));
+    params.set("error", describeSlackError(err));
   }
   revalidatePath("/admin/applications");
   redirect(`/admin/applications?${params}`);

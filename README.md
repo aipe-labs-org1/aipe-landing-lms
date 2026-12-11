@@ -89,7 +89,10 @@ All listed in `.env.example`. Set them in Vercel → Project → Settings → En
 | `SLACK_INVITE_URL` | Workspace invite link, sent in the welcome email after payment |
 | `SLACK_BOT_TOKEN` | Optional. Adds paid members to `#aipelabs-community` and `#aipelabs-cohort-NN` automatically. See [docs/slack-setup.md](docs/slack-setup.md) |
 | `SLACK_SIGNING_SECRET` | Slack events at `<APP_URL>/api/slack/events` (`team_join`): adds members who join the workspace after paying |
-| `SLACK_COMMUNITY_CHANNEL`, `SLACK_TEAM_ID` | Optional. Community channel name (default `aipelabs-community`); team id for channel links in admin |
+| `SLACK_COMMUNITY_CHANNEL_ID` | Id of the existing community channel (AIPE Labs: `C0BQYNR3QLQ`). Unset: the app finds or creates `#aipelabs-community` (name override `SLACK_COMMUNITY_CHANNEL`) |
+| `SLACK_TEAM_ID` | Optional. Workspace id (`T…`): channel links in admin, and needed with `SLACK_ADMIN_TOKEN` |
+| `SLACK_ADMIN_TOKEN` | Optional, Enterprise Grid only: org-admin user token for API workspace invites (`admin.users.invite`). Without it, new people join via `SLACK_INVITE_URL` |
+| `SLACK_API_URL` | Local testing only: point the app at a fake Slack API. Leave unset in Vercel |
 
 ## Database
 
