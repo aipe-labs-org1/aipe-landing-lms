@@ -14,7 +14,8 @@ export const applicationSchema = z.object({
   phone: z
     .string()
     .transform(normalizePhone)
-    .refine((p) => /^\+\d{8,15}$/.test(p), "Enter a phone number with country code, e.g. +91 98765 43210.")
+    // +91 numbers get the India-specific message, so a short Indian number isn't told to "add a country code".
+    .refine((p) => p.startsWith("+91") || /^\+\d{8,15}$/.test(p), "Enter a phone number with country code, e.g. +91 98765 43210.")
     .refine((p) => !p.startsWith("+91") || /^\+91[6-9]\d{9}$/.test(p), "Indian mobile numbers have 10 digits after +91."),
   building: z
     .string()

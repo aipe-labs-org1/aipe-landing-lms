@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Topbar } from "@/components/Topbar";
 import { applicationByPayToken, payBlocker } from "@/lib/applications";
+import { sessionEmail } from "@/lib/auth";
+import { isAdmin } from "@/lib/env";
 import { COHORT, formatDate, startLabel } from "@/lib/cohort";
 import { PayButton } from "./PayButton";
 
@@ -11,10 +13,12 @@ export default async function PayPage({ params }: { params: Promise<{ token: str
   const { token } = await params;
   const app = await applicationByPayToken(token);
   const blocker = payBlocker(app);
+  // Checkout's success handler starts a session, so after paying the header shows "Log out", not "Log in".
+  const email = await sessionEmail();
 
   return (
     <>
-      <Topbar />
+      <Topbar email={email} admin={!!email && isAdmin(email)} />
       <main className="narrow stack">
         <div className="label">AIPE Labs · {COHORT.name}</div>
         {blocker === "paid" ? (

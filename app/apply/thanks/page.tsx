@@ -14,7 +14,7 @@ export default async function ThanksPage({ searchParams }: { searchParams: Promi
         {waitlist ? (
           <>
             <h1>You&apos;re on the waitlist</h1>
-            <p className="muted">If a seat opens up, we&apos;ll email you first. We sent a confirmation to your inbox.</p>
+            <p className="muted">If a seat opens up, we&apos;ll email you first. A first application gets a confirmation email; updating it doesn&apos;t send another.</p>
           </>
         ) : (
           <>
@@ -22,7 +22,7 @@ export default async function ThanksPage({ searchParams }: { searchParams: Promi
             <p className="muted">
               We review every application within 48 hours. If you&apos;re in, you&apos;ll get a payment link by email.
             </p>
-            <p className="small dim">We sent a confirmation to your inbox. Not there? Check spam, then reply to us on X.</p>
+            <p className="small dim">A first application gets a confirmation email; updating an earlier one doesn&apos;t send another. Not there? Check spam, then reply to us on X.</p>
           </>
         )}
         <p><Link href="/">← Back to AIPE Labs</Link></p>
