@@ -13,6 +13,7 @@ Next.js 16 App Router, React 19 (server actions, `useActionState`), TypeScript, 
 - `npm run db:start | db:seed | db:reset` local Postgres on port 54322; `npm run local:start` dev server. Seeded logins: `meera@seed.test`, `admin@seed.test`; magic links print in the dev server log.
 - `npm run db:migrate` applies `db/migrations/*.sql` to `DATABASE_URL` (local by default). Production: `node --env-file=.env.production.local scripts/migrate.mjs`, only when the user has asked for it.
 - `npm run typecheck`, `npm test`, `npm run content:check` (validates lesson front matter, quiz ranges, asset files, MDX compile), `npm run build`. Run all four before pushing.
+- Tests: `tests/*.test.ts` (unit, Slack/email with mocked HTTP, `content.test.ts`) plus `tests/integration.test.ts`, the apply → accept → pay → login → progress journey against a throwaway `aipe_test` database on the local Postgres (skipped if `npm run db:start` isn't running). `tests/setup/` lets Node load app modules (extensionless imports, `@/`, stubbed `next/headers`).
 - Notion import: `node scripts/notion-to-lesson.mjs <file|-> --course <folder> --day <n> [--title ..] [--order n] [--dry]` (see `docs/notion-import.md`).
 
 ## Secrets and environments
