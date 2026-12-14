@@ -17,6 +17,11 @@ test("application validation gives one message per bad field", () => {
   const bad = validateApplication({ name: "A", email: "nope", phone: "+91 12345", building: "app" });
   assert.equal(bad.ok, false);
   if (!bad.ok) assert.deepEqual(Object.keys(bad.errors).sort(), ["building", "email", "name", "phone"]);
+  // A short +91 number gets the India-specific message (QA #49), other short numbers the generic one.
+  if (!bad.ok) assert.match(bad.errors.phone!, /10 digits after \+91/);
+  const shortIntl = validateApplication({ name: "Asha", email: "a@b.co", phone: "+44 123", building: "A WhatsApp FAQ bot" });
+  if (!shortIntl.ok) assert.match(shortIntl.errors.phone!, /country code/);
+  else assert.fail("short non-Indian number accepted");
 
   const good = validateApplication({ name: " Asha Rao ", email: "Asha@Example.com", phone: "9876543210", building: "A WhatsApp FAQ bot for my clinic" });
   assert.equal(good.ok, true);
