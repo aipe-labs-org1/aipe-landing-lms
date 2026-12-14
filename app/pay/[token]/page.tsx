@@ -24,7 +24,7 @@ export default async function PayPage({ params }: { params: Promise<{ token: str
         {blocker === "paid" ? (
           <>
             <h1>You&apos;re in, {app!.name.split(" ")[0]}.</h1>
-            <p className="muted">Payment received. All four courses are unlocked. We emailed your receipt details, login link and Slack invite.</p>
+            <p className="muted">Payment received. Your 14-day path and the four reference courses are unlocked. We emailed your receipt details, login link and Slack invite.</p>
             <Link className="btn" href="/learn">Go to your courses</Link>
           </>
         ) : blocker ? (
@@ -38,7 +38,7 @@ export default async function PayPage({ params }: { params: Promise<{ token: str
             <div className="card stack" style={{ gap: 10 }}>
               <Row k="Cohort" v={`${COHORT.name}, starts ${startLabel()}`} />
               {COHORT.day14 && <Row k="Demo day" v={formatDate(COHORT.day14)} />}
-              <Row k="Includes" v="14-day live cohort, Slack, team review, and all four courses" />
+              <Row k="Includes" v="14-day live cohort, guided daily path, Slack, team review, and four reference courses" />
               <Row k="Price" v={`${COHORT.priceLabel} (founding price)`} />
               <Row k="Pay by" v={formatDate(new Date(app!.pay_deadline!).toISOString(), true)} />
             </div>

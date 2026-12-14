@@ -1,0 +1,479 @@
+{
+  "id": "cohort-1",
+  "title": "Cohort 1: 14 days to a live pilot",
+  "time": "1.5 to 2 hours a day",
+  "signoff": "hitesh",
+  "qa": "sujay",
+  "days": [
+    {
+      "day": 1,
+      "title": "Pick your agent and run your app",
+      "outcome": "Choose Claude Code or Codex, run the app locally, and record the starting point.",
+      "intro": "The cohort stack is Vercel + Supabase. Bring your own project if it fits the scope, or use the approved starter (the team shares the link in #announcements).",
+      "lessons": {
+        "any": [],
+        "claude": ["claude-code/1-foundations-the-agentic-loop-and-cli-basics"],
+        "codex": ["codex/1-install-codex-vs-code-onboarding-and-run-your-first-app"]
+      },
+      "tasks": [
+        "Choose Claude Code or Codex for the cohort (above)",
+        "Install your agent and sign in",
+        "Run your app locally and open it in the browser",
+        "Write down the starting point: what works, what is broken, what is missing"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "starting_point", "label": "Your starting point", "kind": "text", "required": true, "help": "What runs today, what does not, and which agent you chose." },
+          { "key": "repo", "label": "Link to your repo", "kind": "github", "required": true, "help": "The GitHub repo you will build in." }
+        ]
+      },
+      "optional": ["claude-code/1-setup-and-claude-md"],
+      "source": {
+        "owner": "hitesh",
+        "notion": [
+          { "title": "Claude Code Day 1 — Foundations", "url": "https://app.notion.com/p/39fa28a08d848188861cf4413cb0503d", "state": "imported" },
+          { "title": "Codex Day 1 — Install Codex, VS Code Onboarding & Run Your First App", "url": "https://app.notion.com/p/429a28a08d848166a431c952837a7bd3", "state": "imported" }
+        ],
+        "missing": ["Starter repo link (#13/#14)", "Vercel + Supabase starter note for Day 1"]
+      }
+    },
+    {
+      "day": 2,
+      "title": "One user, one journey, a set of issues",
+      "outcome": "Choose one target user and one journey to ship. Write GitHub issues with acceptance criteria.",
+      "intro": "Small and specific beats big and vague. Pick the one journey a first user could finish in a few minutes.",
+      "lessons": { "any": [], "claude": [], "codex": [] },
+      "tasks": [
+        "Name one target user in a sentence",
+        "Describe the one journey you will ship, start to finish, from the user's side",
+        "Write the journey as GitHub issues, each with acceptance criteria",
+        "Mark the issue you will build first"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "user_journey", "label": "Target user and journey", "kind": "text", "required": true, "help": "Who it is for and the one journey they complete." },
+          { "key": "issues", "label": "Link to your issues", "kind": "github", "required": true, "help": "The issues list, or the first issue." }
+        ]
+      },
+      "optional": [],
+      "source": {
+        "owner": "sujay",
+        "notion": [
+          { "title": "Marketing for Founders (90-Day Company Operator page)", "url": "https://app.notion.com/p/90-Day-Company-Operator-Marketing-Sales-Strategy-Finance-Growth-3bea5f07931181089360daf0730fa69e", "state": "no-access" }
+        ],
+        "missing": ["Reviewed lesson: choosing the user and journey (Marketing stubs 1 and 2 are drafts)", "GitHub issues skill or prompt in aipe-labs-repo (toolkit is empty)"]
+      }
+    },
+    {
+      "day": 3,
+      "title": "Repository instructions and your first issue",
+      "outcome": "Set up repository instructions and use the chosen agent to implement the first issue on a branch.",
+      "intro": "Claude Code reads CLAUDE.md; Codex reads AGENTS.md. Same idea, same outcome.",
+      "lessons": {
+        "any": [],
+        "claude": ["claude-code/2-context-engineering-memory-claude-md-and-the-context-window"],
+        "codex": ["codex/2-context-engineering-agents-md-git-and-real-task-crud"]
+      },
+      "tasks": [
+        "Add the repository instructions file your agent reads (CLAUDE.md or AGENTS.md)",
+        "Create a branch for your first issue",
+        "Have your agent implement the issue, then read the diff yourself",
+        "Commit and push the branch"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "branch", "label": "Link to your branch, commit or PR", "kind": "github", "required": true },
+          { "key": "agent_notes", "label": "What the agent did, and what you changed", "kind": "text", "required": true }
+        ]
+      },
+      "optional": [
+        "claude-code/1-setup-and-claude-md",
+        "claude-code/3-automation-with-skills-building-reusable-skill-md-workflows",
+        "codex/3-discover-build-and-test-reusable-codex-skills"
+      ],
+      "source": {
+        "owner": "hitesh",
+        "notion": [
+          { "title": "Claude Code Day 2 — Context Engineering", "url": "https://app.notion.com/p/3a0a28a08d8481cbb5e0cfe6e2ad14f8", "state": "imported" },
+          { "title": "Codex Day 2 — Context Engineering, AGENTS.md, Git & Real Task CRUD", "url": "https://app.notion.com/p/429a28a08d84811f8e56c169b146ac09", "state": "imported" }
+        ],
+        "missing": ["Prompt packs for Claude Code Day 2 and 4 (Days 1, 3, 5, 6 exist)"]
+      }
+    },
+    {
+      "day": 4,
+      "title": "Finish the core journey and test it",
+      "outcome": "Finish the core journey and add a test that checks its expected behaviour.",
+      "intro": "One test that proves the journey works beats ten that prove nothing.",
+      "lessons": {
+        "any": [],
+        "claude": [],
+        "codex": ["codex/4-mcp-api-routes-debugging-and-tool-safety"]
+      },
+      "tasks": [
+        "Finish the core journey end to end",
+        "Add a test that checks the expected behaviour from your acceptance criteria",
+        "Run the tests and see them pass",
+        "Commit and push"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "test_link", "label": "Link to the commit or PR with your test", "kind": "github", "required": true },
+          { "key": "test_checks", "label": "What does the test check?", "kind": "text", "required": true }
+        ]
+      },
+      "optional": ["claude-code/6-parallel-development-and-agentic-validation-worktrees-chrome"],
+      "source": {
+        "owner": "hitesh",
+        "notion": [
+          { "title": "Codex Day 4 — MCP, API Routes, Debugging & Tool Safety", "url": "https://app.notion.com/p/429a28a08d8481848d0bd563ea738f84", "state": "imported" },
+          { "title": "Full Stack Day 22 — Testing Strategy and Test Pyramid", "url": "https://app.notion.com/p/3d95fd42c89b8104b126dd17d2cdb3a9", "state": "candidate" }
+        ],
+        "missing": ["Claude Code route: reviewed lesson on writing the first behaviour test"]
+      }
+    },
+    {
+      "day": 5,
+      "title": "Security and data check",
+      "outcome": "Review permissions, secrets, dependency risks, and data handling as applicable. Fix a verified issue or record the evidence for the checks that passed.",
+      "intro": "Check only what applies to your app. A short, honest record of what you checked is the deliverable.",
+      "lessons": {
+        "any": [],
+        "claude": [],
+        "codex": ["codex/5-agent-roles-delegation-and-security-qa-reviews"]
+      },
+      "tasks": [
+        "Review permissions: who and what can access what (keys, roles, the agent)",
+        "Check secrets: nothing committed, .env ignored, values set per environment",
+        "Check dependency risks and note what you found",
+        "Check data handling: what personal data you store and who can read it",
+        "Fix one verified issue, or record the evidence for the checks that passed"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "checks", "label": "What you checked and what you found", "kind": "text", "required": true },
+          { "key": "fix", "label": "Link to the fix (if you made one)", "kind": "github", "required": false }
+        ]
+      },
+      "optional": ["claude-code/5-subagents-and-agent-teams-delegation-patterns", "claude-code/4-mcp-and-agentic-tooling-connecting-claude-to-the-real-world"],
+      "source": {
+        "owner": "hitesh",
+        "notion": [
+          { "title": "Codex Day 5 — Agent Roles, Delegation & Security/QA Reviews", "url": "https://app.notion.com/p/429a28a08d84813b8769c5572bea6696", "state": "imported" },
+          { "title": "Full Stack Day 24 — Secrets, Configuration and Least Privilege", "url": "https://app.notion.com/p/3d95fd42c89b818e921ccbadca98e0ff", "state": "candidate" },
+          { "title": "Full Stack Day 25 — OWASP Web Security", "url": "https://app.notion.com/p/3d95fd42c89b8131959eeda658bb2dc1", "state": "candidate" },
+          { "title": "Full Stack Day 26 — AI Coding Agent Safety", "url": "https://app.notion.com/p/3d95fd42c89b814f94c1c4cac18be38c", "state": "candidate" }
+        ],
+        "missing": ["Claude Code route: reviewed security-review lesson"]
+      }
+    },
+    {
+      "day": 6,
+      "title": "Pull request, CI and a preview",
+      "outcome": "Open a PR, run CI, deploy a preview, and smoke-test the journey.",
+      "intro": "A preview URL is how the team and your first users will see the work.",
+      "lessons": {
+        "any": [],
+        "claude": ["claude-code/6-parallel-development-and-agentic-validation-worktrees-chrome"],
+        "codex": ["codex/6-worktrees-parallel-codex-ci-testing-and-performance"]
+      },
+      "tasks": [
+        "Open a pull request that references your issue",
+        "Get CI running on the PR and passing",
+        "Deploy a preview and open it",
+        "Smoke-test the journey on the preview"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "pr", "label": "Link to your pull request", "kind": "github", "required": true },
+          { "key": "preview", "label": "Preview URL", "kind": "url", "required": true },
+          { "key": "smoke", "label": "Smoke-test result", "kind": "text", "required": true, "help": "What you clicked through and what you saw." }
+        ]
+      },
+      "optional": [],
+      "source": {
+        "owner": "hitesh",
+        "notion": [
+          { "title": "Claude Code Day 6 — Parallel Development & Agentic Validation", "url": "https://app.notion.com/p/3bfa28a08d84817b9e9bc44a726e5f9c", "state": "imported" },
+          { "title": "Codex Day 6 — Worktrees, Parallel Codex, CI, Testing & Performance", "url": "https://app.notion.com/p/429a28a08d8481a99730c1ae5508cce8", "state": "imported" },
+          { "title": "Full Stack Day 23 — CI/CD and Software Supply Chain", "url": "https://app.notion.com/p/3d95fd42c89b810cbbb4e8572606693e", "state": "candidate" }
+        ],
+        "missing": ["Claude Code route: lesson covers merge and validation, not CI or preview deploys (partial)"]
+      }
+    },
+    {
+      "day": 7,
+      "title": "Build clinic demo",
+      "outcome": "Demo the preview in the build clinic and record what stays in scope for Day 14.",
+      "intro": "Three minutes: show the preview, take feedback, then decide what you will cut.",
+      "lessons": { "any": [], "claude": [], "codex": [] },
+      "tasks": [
+        "Demo your preview in the build clinic",
+        "Write down the feedback you got",
+        "Decide what stays in scope for Day 14 and what you cut"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "preview", "label": "Preview URL you demoed", "kind": "url", "required": true },
+          { "key": "scope", "label": "What stays in scope for Day 14", "kind": "text", "required": true },
+          { "key": "cut", "label": "What you are cutting", "kind": "text", "required": false }
+        ]
+      },
+      "optional": ["claude-code/7-agentic-engineering-at-scale-the-5-pillars-capstone"],
+      "source": {
+        "owner": "hitesh",
+        "notion": [
+          { "title": "Claude Code Day 7 — Agentic Engineering at Scale (capstone)", "url": "https://app.notion.com/p/3bfa28a08d848197996efbe33d85751f", "state": "imported" }
+        ],
+        "missing": ["Build clinic date and format (#12)", "Demo lessons for all four courses are stubs (draft)"]
+      }
+    },
+    {
+      "day": 8,
+      "title": "Deployment config and a rollback plan",
+      "outcome": "Prepare deployment configuration, database migrations where needed, and a rollback plan.",
+      "intro": "If it breaks on Day 9, you should know exactly how to get back to the last good version.",
+      "lessons": {
+        "any": [],
+        "claude": [],
+        "codex": ["codex/7-production-engineering-capstone-and-codex-delivery-playbook"]
+      },
+      "tasks": [
+        "List the environment variables your app needs, per environment (no secrets in the repo)",
+        "Prepare database migrations where your app needs them, and try them on a copy first",
+        "Write a rollback plan: how you return to the last good version",
+        "Read your plan once as if someone else had to follow it"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "rollback", "label": "Your rollback plan", "kind": "text", "required": true },
+          { "key": "config", "label": "Link to config or migrations (if any)", "kind": "github", "required": false }
+        ]
+      },
+      "optional": ["claude-code/7-agentic-engineering-at-scale-the-5-pillars-capstone"],
+      "source": {
+        "owner": "hitesh",
+        "notion": [
+          { "title": "Codex Day 7 — Production Engineering Capstone & Delivery Playbook", "url": "https://app.notion.com/p/429a28a08d8481e1a04ef481340601ac", "state": "imported" },
+          { "title": "Full Stack Day 37 — Safe Deployments and Rollbacks", "url": "https://app.notion.com/p/3d95fd42c89b81138d11e9dcdc2afd8b", "state": "candidate" },
+          { "title": "Full Stack Day 38 — Zero-Downtime Data Migrations", "url": "https://app.notion.com/p/3d95fd42c89b8152bbfbde0e760b0fb4", "state": "candidate" }
+        ],
+        "missing": ["Vercel + Supabase deployment, migration and rollback lesson (needs a founder-sized version of the Full Stack pages)", "Claude Code route: no reviewed lesson"]
+      }
+    },
+    {
+      "day": 9,
+      "title": "Deploy the pilot",
+      "outcome": "Deploy the pilot. Verify the domain or hosted URL and transactional email where required.",
+      "intro": "Aim for a plain deploy on Vercel + Supabase. Custom domains are optional.",
+      "lessons": { "any": [], "claude": [], "codex": [] },
+      "tasks": [
+        "Deploy the pilot to Vercel with Supabase",
+        "Open the live URL and confirm it loads",
+        "If your product sends email, verify one transactional email arrives",
+        "Run your journey once on the live URL"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "live_url", "label": "Live URL", "kind": "url", "required": true },
+          { "key": "verified", "label": "What you verified", "kind": "text", "required": true, "help": "URL or domain, email if used, and the journey run." }
+        ]
+      },
+      "optional": [],
+      "source": {
+        "owner": "hitesh",
+        "notion": [
+          { "title": "Full Stack Day 36 — Infrastructure as Code (likely too heavy; review)", "url": "https://app.notion.com/p/3d95fd42c89b81adb317f8e32005d2d6", "state": "candidate" }
+        ],
+        "missing": ["Vercel + Supabase deploy lesson", "Transactional email verification steps (Resend)"]
+      }
+    },
+    {
+      "day": 10,
+      "title": "Rehearse the journey and the failures",
+      "outcome": "Rehearse the full journey and common failure cases. Use test-mode checkout if the product needs payments.",
+      "intro": "Payments are optional. If you take them, use sandbox mode only. A pilot does not depend on live payments.",
+      "lessons": { "any": [], "claude": [], "codex": [] },
+      "tasks": [
+        "Walk the full journey as if you were a new user",
+        "Try the common failures: bad input, wrong login, empty state, slow network",
+        "If your product takes payments, complete a test-mode checkout",
+        "Fix what you can, and list what you will leave"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "rehearsal", "label": "Rehearsal notes", "kind": "text", "required": true, "help": "Failure cases you tried and what happened." }
+        ]
+      },
+      "optional": [],
+      "source": {
+        "owner": "hitesh",
+        "notion": [
+          { "title": "Scalable Engineering — Payments (course lesson is a draft stub; Notion source not provided)", "url": "", "state": "no-access" }
+        ],
+        "missing": ["Rehearsal and failure-case lesson", "Test-mode checkout lesson (Scalable Engineering 4 is a stub)"]
+      }
+    },
+    {
+      "day": 11,
+      "title": "One alert and a baseline",
+      "outcome": "Verify one error or uptime alert and record a basic performance and cost baseline.",
+      "intro": "You are not building a dashboard. One alert that really fires, and two numbers you can compare later.",
+      "lessons": { "any": [], "claude": [], "codex": [] },
+      "tasks": [
+        "Set up one error or uptime alert",
+        "Trigger it once and confirm it reaches you",
+        "Record a basic performance baseline (for example page load or response time)",
+        "Record a basic cost baseline (hosting, database, AI usage per month)"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "alert", "label": "Your alert and how you tested it", "kind": "text", "required": true },
+          { "key": "baseline", "label": "Performance and cost baseline", "kind": "text", "required": true }
+        ]
+      },
+      "optional": [],
+      "source": {
+        "owner": "hitesh",
+        "notion": [
+          { "title": "Full Stack Day 27 — Logs, Metrics, Traces and SLOs", "url": "https://app.notion.com/p/3d95fd42c89b8155bb77d1a9deb16503", "state": "candidate" },
+          { "title": "Full Stack Day 35 — Capacity, Cost and Reliability Planning", "url": "https://app.notion.com/p/3d95fd42c89b81f6a636cc98a63dedb3", "state": "candidate" }
+        ],
+        "missing": ["Alerts, performance and cost-baseline lesson (Scalable Engineering 6 is a stub)"]
+      }
+    },
+    {
+      "day": 12,
+      "title": "A page that asks for the first users",
+      "outcome": "Publish a landing page or launch page with a clear call to action and a way to measure interest.",
+      "intro": "One page, one call to action, one number you can watch.",
+      "lessons": { "any": [], "claude": [], "codex": [] },
+      "tasks": [
+        "Publish a landing or launch page",
+        "Give it one clear call to action",
+        "Add a way to measure interest (signups, clicks or form fills)",
+        "Check the page on your phone"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "page", "label": "Landing page URL", "kind": "url", "required": true },
+          { "key": "measure", "label": "How you measure interest", "kind": "text", "required": true }
+        ]
+      },
+      "optional": [],
+      "source": {
+        "owner": "sujay",
+        "notion": [
+          { "title": "Marketing for Founders (90-Day Company Operator page)", "url": "https://app.notion.com/p/90-Day-Company-Operator-Marketing-Sales-Strategy-Finance-Growth-3bea5f07931181089360daf0730fa69e", "state": "no-access" }
+        ],
+        "missing": ["Reviewed lesson: a landing page that converts (Marketing 3 and 4 are stubs)"]
+      }
+    },
+    {
+      "day": 13,
+      "title": "One acquisition experiment",
+      "outcome": "Run one acquisition experiment and record the first feedback or response.",
+      "intro": "One channel, one message, one audience. Then write down what came back.",
+      "lessons": { "any": [], "claude": [], "codex": [] },
+      "tasks": [
+        "Pick one experiment: one channel, one message, one audience",
+        "Run it",
+        "Record the first feedback or response you got"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "experiment", "label": "The experiment you ran", "kind": "text", "required": true },
+          { "key": "response", "label": "First feedback or response", "kind": "text", "required": true },
+          { "key": "link", "label": "Link to the post or message", "kind": "url", "required": false }
+        ]
+      },
+      "optional": [],
+      "source": {
+        "owner": "sujay",
+        "notion": [
+          { "title": "Marketing for Founders (90-Day Company Operator page)", "url": "https://app.notion.com/p/90-Day-Company-Operator-Marketing-Sales-Strategy-Finance-Growth-3bea5f07931181089360daf0730fa69e", "state": "no-access" }
+        ],
+        "missing": ["Reviewed lessons: first-100-users and building in public (Marketing 5 and 6 are stubs)"]
+      }
+    },
+    {
+      "day": 14,
+      "title": "Submit and demo your pilot",
+      "outcome": "Submit the live URL, PR, release evidence, and first-user experiment. Demo the pilot.",
+      "intro": "This is your Day 14 submission. The team reviews it before demo day.",
+      "lessons": { "any": [], "claude": [], "codex": [] },
+      "tasks": [
+        "Check the live URL works for someone who is not you",
+        "Make sure your issue and reviewed pull request are linked",
+        "Write the release check: access, configuration, monitoring",
+        "Write up your first-user experiment and the first action you took",
+        "Be ready to demo for three minutes"
+      ],
+      "evidence": {
+        "fields": [
+          { "key": "live_url", "label": "Live URL", "kind": "url", "required": true },
+          { "key": "issue", "label": "Link to a GitHub issue", "kind": "github", "required": true },
+          { "key": "pr", "label": "Link to the reviewed pull request", "kind": "github", "required": true },
+          { "key": "release", "label": "Release check", "kind": "text", "required": true, "help": "Access, configuration and monitoring: what you checked." },
+          { "key": "experiment", "label": "First-user experiment and the first action you took", "kind": "text", "required": true }
+        ]
+      },
+      "optional": [],
+      "source": {
+        "owner": "hitesh",
+        "notion": [],
+        "missing": ["Demo day format and date (#12)", "Day 14 submission rubric for mentors", "Demo lessons for all four courses are stubs (draft)"]
+      }
+    }
+  ],
+  "electives": [
+    {
+      "id": "other-agent",
+      "title": "Try the other coding agent",
+      "summary": "Run your repo through the agent you did not choose, and compare.",
+      "lessons": ["claude-code/1-foundations-the-agentic-loop-and-cli-basics", "codex/1-install-codex-vs-code-onboarding-and-run-your-first-app"]
+    },
+    {
+      "id": "skills-agents-hooks",
+      "title": "Skills, agents, tools and hooks labs",
+      "summary": "Deeper labs on reusable skills, subagents, MCP tools and hooks.",
+      "lessons": [
+        "claude-code/3-automation-with-skills-building-reusable-skill-md-workflows",
+        "claude-code/4-mcp-and-agentic-tooling-connecting-claude-to-the-real-world",
+        "claude-code/5-subagents-and-agent-teams-delegation-patterns",
+        "codex/3-discover-build-and-test-reusable-codex-skills",
+        "codex/5-agent-roles-delegation-and-security-qa-reviews"
+      ]
+    },
+    {
+      "id": "web-remote",
+      "title": "Web and remote execution",
+      "summary": "Run agents on the web and in the cloud.",
+      "lessons": []
+    },
+    {
+      "id": "firebase-gcp",
+      "title": "Firebase and Google Cloud",
+      "summary": "The alternative stack to Vercel + Supabase.",
+      "lessons": []
+    },
+    {
+      "id": "advanced-scaling",
+      "title": "Advanced scaling",
+      "summary": "Queues, caching and architecture for growth.",
+      "lessons": ["scalable-engineering/5-queues-background-jobs-caching"]
+    },
+    {
+      "id": "ai-sdr",
+      "title": "AI SDR",
+      "summary": "Outbound with an AI assistant.",
+      "lessons": []
+    },
+    {
+      "id": "fundraising",
+      "title": "Fundraising",
+      "summary": "Talking to investors about your pilot.",
+      "lessons": []
+    }
+  ]
+}

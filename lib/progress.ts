@@ -45,7 +45,7 @@ export function courseProgress(course: Course, states: States) {
 /** Writes one step. `done` false keeps the row (and its data) but clears completion. */
 export async function setStep(
   userId: string,
-  lesson: LessonMeta,
+  lesson: Pick<LessonMeta, "id" | "steps">,
   step: StepKey,
   done: boolean,
   data?: Record<string, unknown>,
@@ -62,7 +62,7 @@ export async function setStep(
 }
 
 /** Keeps lesson_progress (day complete) in step with the step rows, for /admin/progress. */
-async function syncLesson(userId: string, lesson: LessonMeta): Promise<void> {
+async function syncLesson(userId: string, lesson: Pick<LessonMeta, "id" | "steps">): Promise<void> {
   const states = await memberStates(userId);
   if (isLessonDone(lesson.steps, states.get(lesson.id))) {
     await db()`

@@ -72,6 +72,7 @@ export default async function ApplicationsPage({
           <Link href="/admin/onboarding" className="small">Onboarding →</Link>
           <Link href="/admin/progress" className="small">Member progress →</Link>
           <Link href="/admin/content" className="small">Content →</Link>
+          <Link href="/admin/path" className="small">Cohort path →</Link>
         </span>
       </div>
 

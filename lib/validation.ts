@@ -57,11 +57,11 @@ export const ONBOARDING_OPTIONS = {
   ai_tool: [
     ["claude", "Claude Code"],
     ["codex", "Codex"],
-    ["both", "Both"],
+    ["both", "Not sure yet, I'll choose on Day 1"],
   ],
   stack: [
     ["vercel-supabase", "Vercel + Supabase"],
-    ["firebase-gcp", "Firebase + Google Cloud"],
+    ["firebase-gcp", "Firebase + Google Cloud (elective, limited support)"],
     ["unsure", "Not sure yet, advise me"],
   ],
   os: [

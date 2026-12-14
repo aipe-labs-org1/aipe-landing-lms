@@ -43,6 +43,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
             <>
               <h1>Apply for {COHORT.name}</h1>
               <p className="muted">
+                For founders and indie builders with an AI-generated prototype or a tightly scoped idea who want to ship a working pilot in 14 days (about 1.5–2 hours a day).{" "}
                 Starts {startLabel()}. {COHORT.priceLabel} founding price, {COHORT.seatCap} seats.
                 {deadline && <> Apply by <strong style={{ color: "var(--text)" }}>{deadline}</strong>.</>}
               </p>
@@ -53,7 +54,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
         {!waitlist && (
           <div className="notice">
             <strong>How it works.</strong> Application-based. We review applications within 48 hours. If you&apos;re
-            accepted, you get a payment link for {COHORT.priceLabel}. Once you pay, all four courses unlock.
+            accepted, you get a payment link for {COHORT.priceLabel}. Once you pay, your 14-day path and the four reference courses unlock.
           </div>
         )}
 
