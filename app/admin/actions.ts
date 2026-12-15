@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { acceptApplication, rejectApplication, resendFailedEmail, resendPaymentEmail, retrySlack, revokeMember } from "@/lib/applications";
+import { setEvidenceReview } from "@/lib/path";
 import { setupSlackChannels, syncSlackMembers } from "@/lib/slack-onboarding";
 import { describeSlackError, slackConfigured } from "@/lib/slack";
 import { requireAdmin } from "@/lib/auth";
@@ -53,4 +54,17 @@ export async function slackAdmin(form: FormData): Promise<void> {
   }
   revalidatePath("/admin/applications");
   redirect(`/admin/applications?${params}`);
+}
+
+/** Mentor review of a member's day submission (Cohort 1 path). `reviewed` 0 undoes it. */
+export async function reviewSubmission(form: FormData): Promise<void> {
+  const actor = await requireAdmin();
+  const userId = String(form.get("userId") ?? "");
+  const day = Number(form.get("day"));
+  const reviewed = form.get("reviewed") === "1";
+  const note = String(form.get("note") ?? "").trim().slice(0, 500);
+  if (userId && Number.isInteger(day) && day >= 1) await setEvidenceReview(userId, day, actor, reviewed, note || undefined);
+  revalidatePath("/admin/path");
+  revalidatePath("/learn", "layout");
+  redirect("/admin/path#reviews");
 }

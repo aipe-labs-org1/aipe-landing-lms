@@ -28,6 +28,7 @@ describe("member journey (database)", { skip: !reachable }, () => {
   let auth: typeof import("../lib/auth.ts");
   let progress: typeof import("../lib/progress.ts");
   let onboarding: typeof import("../lib/onboarding.ts");
+  let cohortPath: typeof import("../lib/path.ts");
   let COHORT: typeof import("../lib/cohort.ts").COHORT;
 
   before(async () => {
@@ -47,6 +48,7 @@ describe("member journey (database)", { skip: !reachable }, () => {
     auth = await import("../lib/auth.ts");
     progress = await import("../lib/progress.ts");
     onboarding = await import("../lib/onboarding.ts");
+    cohortPath = await import("../lib/path.ts");
     ({ COHORT } = await import("../lib/cohort.ts"));
   });
 
@@ -232,5 +234,90 @@ describe("member journey (database)", { skip: !reachable }, () => {
 
     await progress.rememberLesson(u.id, "codex/1-demo");
     assert.equal((await sql`select last_lesson from cohort.users where id = ${u.id}`)[0].last_lesson, "codex/1-demo");
+  });
+  test("cohort path: route choice sticks, reused lessons count, tasks and evidence complete a day, the team can review", async () => {
+    const path = await cohortPath.getPath();
+    const [u] = await sql`insert into cohort.users (name, email) values ('Path Learner', 'path@test.example') returning id`;
+    const [other] = await sql`insert into cohort.users (name, email) values ('Other Learner', 'other@test.example') returning id`;
+    const v = { github_username: "octocat", background: "developer", idea: "A tool that does a thing", stage: "idea", ai_tool: "both", stack: "vercel-supabase", os: "mac", ai_plan: "both", notes: undefined } as const;
+    await onboarding.saveOnboarding(u.id, v as never);
+
+    // "Both" at onboarding is ambiguous: they must choose. The choice survives a fresh read (signing in again).
+    assert.deepEqual(await cohortPath.memberRoute(u.id), { tool: null, source: "none" });
+    await cohortPath.saveTool(u.id, "codex");
+    assert.deepEqual(await cohortPath.memberRoute(u.id), { tool: "codex", source: "chosen" });
+    await cohortPath.saveTool(u.id, "claude"); // switching is allowed and replaces the choice
+    assert.equal((await cohortPath.memberRoute(u.id)).tool, "claude");
+    assert.equal(await cohortPath.savedTool(other.id), null, "another member is unaffected");
+    await onboarding.saveOnboarding(other.id, { ...v, ai_tool: "codex" } as never);
+    assert.deepEqual(await cohortPath.memberRoute(other.id), { tool: "codex", source: "onboarding" });
+
+    // A lesson finished before the path existed (old-style completion) counts when the path reuses it.
+    const day1Lesson = path.days[0].lessons.claude[0];
+    await sql`insert into cohort.lesson_progress (user_id, lesson_slug) values (${u.id}, ${day1Lesson})`;
+    let mp = await cohortPath.memberPath(u.id);
+    assert.equal(mp.progress.views[0].lessons[0].done, true, "reused lesson is already done");
+    assert.equal(mp.progress.views[0].complete, false);
+
+    // Tasks, then evidence, complete the day. Unfinished tasks don't.
+    const d1 = path.days[0];
+    await cohortPath.setDayTasks(u.id, 1, d1.tasks.map((_, i) => i).slice(0, 2), d1.tasks.length);
+    mp = await cohortPath.memberPath(u.id);
+    assert.deepEqual(mp.progress.views[0].tasks, { total: d1.tasks.length, done: 2 });
+    await cohortPath.setDayTasks(u.id, 1, d1.tasks.map((_, i) => i), d1.tasks.length);
+    await cohortPath.saveDayEvidence(u.id, 1, { starting_point: "App runs; login is broken.", repo: "https://github.com/octocat/app" }, { url: "https://github.com/octocat/app", note: "App runs; login is broken." });
+    mp = await cohortPath.memberPath(u.id);
+    assert.equal(mp.progress.views[0].complete, true);
+    assert.equal(mp.progress.current?.day, 2);
+    assert.equal((await sql`select 1 from cohort.lesson_progress where user_id = ${u.id} and lesson_slug = 'path/day-1'`).length, 1);
+
+    // The old GitHub-updates view still reads path submissions (url and note).
+    const updates = await progress.githubUpdates();
+    assert.ok(updates.some((r) => r.lesson_slug === "path/day-1" && r.url === "https://github.com/octocat/app"));
+
+    // Mentor review: shows as reviewed, and a new submission clears it.
+    assert.equal(await cohortPath.setEvidenceReview(u.id, 1, "admin@test.example", true, "Looks good"), true);
+    assert.equal((await cohortPath.memberPath(u.id)).progress.views[0].evidence, "reviewed");
+    const queue = await cohortPath.evidenceQueue();
+    const mine = queue.find((s) => s.userId === u.id && s.day === 1);
+    assert.equal(mine?.reviewed, true);
+    assert.equal(mine?.reviewNote, "Looks good");
+    assert.equal(await cohortPath.setEvidenceReview(u.id, 2, "admin@test.example", true), false, "nothing submitted for day 2");
+    await cohortPath.saveDayEvidence(u.id, 1, { starting_point: "Fixed login now.", repo: "https://github.com/octocat/app" }, { url: null, note: null });
+    assert.equal((await cohortPath.memberPath(u.id)).progress.views[0].evidence, "submitted");
+    await cohortPath.setEvidenceReview(u.id, 1, "admin@test.example", true);
+    await cohortPath.setEvidenceReview(u.id, 1, "admin@test.example", false);
+    assert.equal((await cohortPath.memberPath(u.id)).progress.views[0].evidence, "submitted");
+
+    // Optional reading and unpublished lessons never affect progress.
+    const optional = path.days[0].optional[0];
+    assert.ok(optional);
+    assert.equal(mp.states.has(optional), false);
+
+    // Day 14 submission with seeded progress: every day done, the final form stored in full.
+    const logic = await import("../lib/path-logic.ts");
+    for (const d of path.days) {
+      for (const id of logic.dayLessons(d, "claude", mp.published).required) {
+        const lesson = mp.published.get(id)!;
+        for (const step of logic.pathLessonSteps(lesson.steps)) await progress.setStep(u.id, lesson, step, true);
+      }
+      await cohortPath.setDayTasks(u.id, d.day, d.tasks.map((_, i) => i), d.tasks.length);
+      if (d.day < 14) await cohortPath.saveDayEvidence(u.id, d.day, {}, { url: null, note: null });
+    }
+    mp = await cohortPath.memberPath(u.id);
+    assert.equal(mp.progress.daysDone, 13);
+    assert.equal(mp.progress.views[13].complete, false, "day 14 needs its evidence");
+    const final = { live_url: "https://pilot.example.com", issue: "https://github.com/octocat/app/issues/1", pr: "https://github.com/octocat/app/pull/2", release: "Access: invite only. Config: env set. Monitoring: Sentry alert tested.", experiment: "Posted in two groups; 3 replies." };
+    await cohortPath.saveDayEvidence(u.id, 14, final, { url: final.live_url, note: final.release });
+    mp = await cohortPath.memberPath(u.id);
+    assert.equal(mp.progress.current, null);
+    assert.equal(mp.progress.daysDone, 14);
+    assert.deepEqual((await cohortPath.evidenceQueue()).find((s) => s.userId === u.id && s.day === 14)?.fields, final);
+
+    // Team view lists paid members only.
+    await sql`insert into cohort.enrollments (user_id, cohort, status) values (${u.id}, ${COHORT.id}, 'paid')`;
+    const team = await cohortPath.teamPathProgress();
+    assert.deepEqual(team.filter((m) => m.userId === u.id).map((m) => [m.tool, m.daysDone, m.current]), [["claude", 14, null]]);
+    assert.equal(team.some((m) => m.userId === other.id), false);
   });
 });

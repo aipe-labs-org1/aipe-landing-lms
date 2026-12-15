@@ -9,7 +9,7 @@ export function Topbar({ email, admin }: { email?: string | null; admin?: boolea
           <span className="accent">AIPE</span> Labs
         </Link>
         <nav>
-          {email && <Link href="/learn">Courses</Link>}
+          {email && <Link href="/learn">Your path</Link>}
           {email && <Link href="/learn/toolkit">Toolkit</Link>}
           {admin && <Link href="/admin/applications">Admin</Link>}
           <ThemeToggle />

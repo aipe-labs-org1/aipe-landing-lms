@@ -7,8 +7,8 @@ import { submitOnboarding, type OnboardingState } from "./actions";
 const LABELS: Record<keyof typeof ONBOARDING_OPTIONS, string> = {
   background: "Your coding background",
   stage: "Where is your product today?",
-  ai_tool: "Which AI coding tool do you want to learn first?",
-  stack: "Where do you want to deploy?",
+  ai_tool: "Which AI coding tool will you build with? You follow one route for your 14 days and can switch later.",
+  stack: "Where do you want to deploy? Vercel + Supabase is the supported cohort stack.",
   os: "Your computer",
   ai_plan: "Do you have a paid AI plan?",
 };

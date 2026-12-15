@@ -9,6 +9,8 @@ import { requireMember } from "@/lib/auth";
 import { getCourse, getLesson, type Lesson } from "@/lib/content";
 import { isAdmin } from "@/lib/env";
 import { renderMdx } from "@/lib/mdx";
+import { daysUsingLesson } from "@/lib/path-logic";
+import { getPath } from "@/lib/path";
 import { courseProgress, memberProgressStates, rememberLesson } from "@/lib/progress";
 import { isLessonDone, isStepDone, isStepKey, nextStep, STEP_LABEL, STEP_SHORT, type LessonState, type StepKey } from "@/lib/steps";
 import { markPractical, markStep, toggleChecklist } from "../../actions";
@@ -31,7 +33,8 @@ export default async function LessonPage({ params, searchParams }: Props) {
   const [course, lesson] = await Promise.all([getCourse(courseSlug, { drafts }), getLesson(courseSlug, lessonSlug, { drafts })]);
   if (!course || !lesson) notFound();
 
-  const states = await memberProgressStates(member.id, [course]);
+  const [states, cohortPath] = await Promise.all([memberProgressStates(member.id, [course]), getPath()]);
+  const inPath = daysUsingLesson(cohortPath, lesson.id);
   await rememberLesson(member.id, lesson.id);
   const st = states.get(lesson.id);
 
@@ -63,6 +66,14 @@ export default async function LessonPage({ params, searchParams }: Props) {
             <div className="notice warn" style={{ marginBottom: 16 }}>Draft preview. Members can&apos;t see this lesson until it&apos;s marked ready.</div>
           )}
           <h1>{lesson.title}</h1>
+          {inPath.length > 0 && (
+            <p className="small path-note">
+              Part of your Cohort 1 path:{" "}
+              {inPath.map((x, i) => (
+                <span key={x.day}>{i > 0 && ", "}<Link href={`/learn/path/${x.day}`}>Day {x.day}, {x.title}</Link> ({x.role})</span>
+              ))}
+            </p>
+          )}
           {lesson.summary && <p className="muted" style={{ marginBottom: 16 }}>{lesson.summary}</p>}
 
           <div className="step-tabs" role="tablist" aria-label="Steps for this day">

@@ -19,7 +19,8 @@
     "db:stop": "node scripts/db.mjs stop",
     "db:reset": "node scripts/db.mjs reset",
     "db:seed": "node scripts/db.mjs seed",
-    "content:check": "node scripts/check-content.mjs"
+    "content:check": "node scripts/check-content.mjs",
+    "path:map": "node scripts/path-source-map.mjs"
   },
   "engines": {
     "node": ">=20"

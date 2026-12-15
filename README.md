@@ -53,10 +53,11 @@ npm install && npm run db:start && npm run db:seed && npm run local:start
 | `/pay/<token>` | Accepted applicant pays ₹4,999 with Razorpay Checkout |
 | `/login` | Email magic link (paid members and team only) |
 | `/onboarding` | Two-minute set-up form every paid member fills in once (GitHub username, background, tool, stack, product idea). `/learn` redirects here until done |
-| `/learn` | LMS. Paid, onboarded members only; team can preview. `/learn/<course>` is the course page, `/learn/<course>/<lesson>?step=` the two-pane lesson (video, lesson, quiz, practical work, GitHub update) with a progress bar. `/learn/start` explains how it works |
+| `/learn` | LMS home. Paid, onboarded members only; team can preview. Shows the member's current day of the Cohort 1 path, the next required action and progress, then the four courses as a reference library. `/learn/path` lists the 14 days, `/learn/path/<day>` is one day (lesson, tasks, evidence). `/learn/<course>` is the course page, `/learn/<course>/<lesson>?step=` the two-pane lesson (video, lesson, quiz, practical work, GitHub update) with a progress bar. `/learn/start` explains how it works |
 | `/courses/<course>` | Public course page: outline and what you'll learn, no lesson content. Applying is the way in |
 | `/learn/toolkit` | Skills, prompts and agents to download. Files and manifest in `toolkit/` |
 | `/admin/onboarding`, `/admin/content` | Team only. Onboarding answers; content tracker (classification, drafts, unrecorded videos) |
+| `/admin/path` | Team only. Cohort 1 path: Day 1-14 source map (lessons, Notion source, gaps, owner), where each member is, and the evidence to review |
 
 ## Local development
 
@@ -109,6 +110,10 @@ select e.created_at, e.action, e.actor, e.detail
 from cohort.application_events e join cohort.applications a on a.id = e.application_id
 where a.email = 'someone@example.com' order by e.created_at;
 ```
+
+## The Cohort 1 path
+
+The 14-day guided path is defined in `content/cohort-1-path.json` and explained in `docs/cohort-path.md`; the Day 1-14 source map is `docs/cohort-path-source-map.md` (`npm run path:map`). Each day has an outcome, the lessons to read (per tool: Claude Code or Codex), outcome tasks and the evidence a member submits. Existing lessons are reused by id and their progress counts.
 
 ## Writing lessons
 
