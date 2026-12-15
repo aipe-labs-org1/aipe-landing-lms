@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getCourses } from "@/lib/content";
+import { getAllCourses } from "@/lib/content";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,7 @@ function format(videoId: string | undefined, type: string): string {
 
 // Content tracker: what exists, how it's classified, and what's still to write or record.
 export default async function ContentPage() {
-  const courses = await getCourses();
+  const courses = await getAllCourses();
   const all = courses.flatMap((c) => c.lessons.map((l) => ({ ...l, courseTitle: c.short ?? c.title })));
   const count = (f: (l: (typeof all)[number]) => boolean) => all.filter(f).length;
 
