@@ -28,18 +28,22 @@ export function courseFacts(lessons: Pick<LessonMeta, "steps" | "duration" | "da
     quizzes: count("quiz"),
     projects: count("practical"),
     updates: count("github"),
-    minutes: lessons.reduce((n, l) => n + parseMinutes(l.duration), 0),
+    // Only total the durations when every lesson has one; a partial sum ("31m" for a 7-day course) misleads.
+    minutes: lessons.length && lessons.every((l) => parseMinutes(l.duration) > 0)
+      ? lessons.reduce((n, l) => n + parseMinutes(l.duration), 0)
+      : 0,
   };
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Lines for the info card, skipping anything the course doesn't have. */
-export function infoLines(f: ReturnType<typeof courseFacts>, level: string): string[] {
+/** `totalDays`: the course length (COHORT.courseDays); if fewer days have lessons yet, say so. */
+export function infoLines(f: ReturnType<typeof courseFacts>, level: string, totalDays = f.days): string[] {
   return [
     `Level: ${level}`,
     ...(f.minutes ? [`Duration: ${formatMinutes(f.minutes)} of lessons`] : []),
-    plural(f.days, "day"),
+    f.days < totalDays ? `${totalDays} days · lessons for ${f.days} so far` : plural(totalDays, "day"),
     ...(f.videos ? [plural(f.videos, "video lesson")] : []),
     ...(f.quizzes ? [plural(f.quizzes, "daily quiz", "daily quizzes")] : []),
     ...(f.projects ? [plural(f.projects, "practical project")] : []),

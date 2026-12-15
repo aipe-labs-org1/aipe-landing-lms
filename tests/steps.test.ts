@@ -92,4 +92,8 @@ test("course facts and durations", () => {
   assert.deepEqual(f, { days: 2, lessons: 2, videos: 1, quizzes: 1, projects: 1, updates: 1, minutes: 90 });
   assert.ok(infoLines(f, "Beginner").includes("1 video lesson"));
   assert.ok(infoLines(f, "Beginner").includes("Duration: 1h 30m of lessons"));
+  // QA #49: a partial total misleads, so no total unless every lesson has a duration; say how many days exist so far.
+  assert.equal(courseFacts([{ day: 1, duration: "30 min", steps: [] }, { day: 2, steps: [] }]).minutes, 0);
+  assert.ok(infoLines(f, "Beginner", 14).includes("14 days · lessons for 2 so far"));
+  assert.ok(infoLines(f, "Beginner", 2).includes("2 days"));
 });
