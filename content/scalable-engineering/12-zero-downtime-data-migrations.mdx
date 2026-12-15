@@ -1,0 +1,419 @@
+---
+title: "Zero-Downtime Data Migrations"
+day: 12
+type: video
+order: 2
+videoId: ""
+duration: "30–45 min"
+summary: "evolve a live PostgreSQL contract through backward-compatible expand, migrate, and contract phases so old and new application versions can overlap safely."
+status: draft
+objectives: [
+    "By the end, you can plan and test a live migration from ScaleFlow's legacy task status to a clearer status contract without pausing reads or writes. You will define compatibility windows, bounded backfill, validation gates, rollback limits, and the evidence required before destructive cleanup."
+  ]
+quiz: [
+    {
+      "q": "What are the three phases of expand-and-contract?",
+      "options": [
+        "Drop, rename, restore",
+        "Add the new shape compatibly, migrate data and readers, then remove the old shape later",
+        "Backup, migrate, verify",
+        "Lock, rewrite, unlock"
+      ],
+      "answer": 1,
+      "explain": "Old and new application versions overlap during a deploy, so each phase must work with both. Destructive cleanup comes last, after a rollback window."
+    },
+    {
+      "q": "Why add the new column as nullable with a NOT VALID constraint first?",
+      "options": [
+        "It makes the column faster",
+        "It avoids rewriting or scanning every row, and old binaries that never write the column keep working",
+        "PostgreSQL requires it",
+        "It hides the column from the application"
+      ],
+      "answer": 1,
+      "explain": "Expand must be fast, reversible and compatible with old code. Validation and NOT NULL come later, once counts prove completeness."
+    },
+    {
+      "q": "The backfill finds a legacy status value that has no mapping. What should happen?",
+      "options": [
+        "Map it to the nearest value",
+        "Skip the row silently",
+        "Stop and ask a human to decide",
+        "Delete the row"
+      ],
+      "answer": 2,
+      "explain": "An unmapped value is a stop condition that needs a domain decision. An agent must not guess."
+    },
+    {
+      "q": "Which gate must pass before the application reads only status_v2?",
+      "options": [
+        "Zero NULLs and zero mismatches, no fallback reads over a peak period, and no SLI regression",
+        "The migration file merged",
+        "The backfill ran once",
+        "A passing lint"
+      ],
+      "answer": 0,
+      "explain": "Use counts, not assumptions. Readers switch only when measured evidence shows the new column is complete and consistent."
+    },
+    {
+      "q": "At what point does rolling the application back stop being safe?",
+      "options": [
+        "After Release A",
+        "After the first backfill batch",
+        "After the contract step drops or stops writing the old column",
+        "Never"
+      ],
+      "answer": 2,
+      "explain": "Rollback needs the database to stay compatible with the previous binary. Once the old column is gone, recovery becomes a forward fix."
+    }
+  ]
+checklist: [
+    "A disposable Postgres database holds synthetic todo, doing and done tasks across several fake workspaces",
+    "The expand migration (nullable status_v2 plus a NOT VALID constraint) is applied and the old app tests still pass",
+    "The mapper, fallback read and same-transaction dual write are implemented and tested against both schema states",
+    "The bounded backfill ran with concurrent writes, was interrupted once and resumed correctly",
+    "Null and mismatch counts are zero, constraints are validated and the old column is NOT dropped",
+    "ADR-0038 is written with the mapping, phase gates, rollback window and evidence"
+  ]
+---
+## Prerequisite recap
+
+- Day30 established query-plan, index, and connection-pool evidence.
+- Day35 defined capacity headroom and reliability gates.
+- Day37 established progressive application deployment and fast traffic rollback.
+- A safe application rollback is only possible while the database remains compatible with the previous binary. Today extends that principle to schema change.
+
+## Mental model: move the contract, not the table, in one jump
+
+Imagine changing a bridge while traffic continues. First add the new lane, then make vehicles able to use both lanes, move existing traffic in controlled batches, verify the new lane, and only much later close the old lane.
+
+That is **expand-and-contract**:
+
+```mermaid
+flowchart TD
+    A["Expand: add nullable status_v2"] --> B["Compatible app: dual write + fallback read"]
+    B --> C["Backfill in bounded batches"]
+    C --> D["Validate + read status_v2"]
+    D --> E["Contract old status after rollback window"]
+```
+
+Zero downtime does not mean zero risk or zero locks. It means every phase has known compatibility, brief bounded lock acquisition, observable progress, and a recovery path that does not require taking the service offline.
+
+## Core explanation
+
+### 1. Define the old and new contracts
+
+Assume the current `tasks.status` values are:
+
+- `todo`
+- `doing`
+- `done`
+
+The new `status_v2` contract is:
+
+- `pending`
+- `in_progress`
+- `completed`
+- `cancelled`
+
+Do not rename or constrain the old column in the first change. Old ScaleFlow instances must continue to read and write it while the candidate version starts. Avoid introducing a PostgreSQL enum today: a text column plus named `CHECK` constraint keeps the allowed values explicit while making future evolution easier.
+
+### 2. Expand with a fast, reversible schema change
+
+Add a nullable column without rewriting existing rows. Even metadata changes can wait behind long transactions and require a strong lock briefly, so use a short `lock_timeout`, observe blockers, and retry during a safer window rather than waiting indefinitely.
+
+```sql
+BEGIN;
+SET LOCAL lock_timeout = '2s';
+SET LOCAL statement_timeout = '30s';
+
+ALTER TABLE tasks
+  ADD COLUMN status_v2 text;
+
+ALTER TABLE tasks
+  ADD CONSTRAINT tasks_status_v2_allowed
+  CHECK (
+    status_v2 IS NULL OR
+    status_v2 IN ('pending', 'in_progress', 'completed', 'cancelled')
+  ) NOT VALID;
+COMMIT;
+```
+
+`NOT VALID` avoids scanning all historical rows while the constraint is added, but new or changed rows must satisfy it. The nullable clause keeps the schema compatible with old binaries that know nothing about `status_v2`.
+
+Do not combine expand, backfill, validation, `NOT NULL`, and drop into one transaction. A single large transaction retains locks, generates a large recovery burden, and removes useful pause points.
+
+### 3. Deploy a compatibility release
+
+Release A writes both representations in the **same database transaction** and reads the new value with a fallback to the old one:
+
+```ts
+type LegacyStatus = "todo" | "doing" | "done";
+type TaskStatusV2 = "pending" | "in_progress" | "completed" | "cancelled";
+
+const toV2: Record<LegacyStatus, TaskStatusV2> = {
+  todo: "pending",
+  doing: "in_progress",
+  done: "completed",
+};
+
+export function readStatus(row: {
+  status: LegacyStatus;
+  status_v2: TaskStatusV2 | null;
+}): TaskStatusV2 {
+  return row.status_v2 ?? toV2[row.status];
+}
+```
+
+The repository update must set `status` and `status_v2` together. If either write fails, the transaction rolls back. Keep reads tenant-scoped exactly as before; migration code must not weaken `workspace_id` authorization.
+
+Record low-cardinality counters for legacy fallback reads and mismatches, but never attach task IDs, workspace IDs, titles, prompts, or user content to metrics.
+
+### 4. Backfill without monopolizing the database
+
+First count unknown legacy values. An unmapped value is a stop condition requiring a human decision—not something an agent should guess.
+
+Then run small, committed batches ordered by primary key:
+
+```sql
+WITH batch AS (
+  SELECT id
+  FROM tasks
+  WHERE status_v2 IS NULL
+    AND status IN ('todo', 'doing', 'done')
+  ORDER BY id
+  LIMIT 500
+  FOR UPDATE SKIP LOCKED
+)
+UPDATE tasks AS t
+SET status_v2 = CASE t.status
+  WHEN 'todo' THEN 'pending'
+  WHEN 'doing' THEN 'in_progress'
+  WHEN 'done' THEN 'completed'
+END
+FROM batch
+WHERE t.id = batch.id;
+```
+
+Commit each batch. Sleep or adapt between batches. Cap concurrency and stop automatically when database CPU, write latency, lock waits, WAL volume, replica lag, connection-pool saturation, or user-facing SLI crosses the reviewed threshold. The operation is idempotent because it selects only `status_v2 IS NULL`.
+
+`SKIP LOCKED` allows the backfill to avoid rows currently used by application transactions; it does not remove the need to measure contention. For very large or partitioned tables, operate per partition or key range and record a durable cursor.
+
+### 5. Prove completeness before switching reads
+
+Use counts, not assumptions:
+
+```sql
+SELECT count(*) AS null_status_v2
+FROM tasks
+WHERE status_v2 IS NULL;
+
+SELECT count(*) AS mismatches
+FROM tasks
+WHERE status_v2 IS DISTINCT FROM CASE status
+  WHEN 'todo' THEN 'pending'
+  WHEN 'doing' THEN 'in_progress'
+  WHEN 'done' THEN 'completed'
+END;
+```
+
+The gate requires both counts to be zero, no fallback reads during a full peak period, and no SLI or replication regression. Validate the allowed-values constraint separately:
+
+```sql
+ALTER TABLE tasks
+  VALIDATE CONSTRAINT tasks_status_v2_allowed;
+```
+
+Next add and validate a temporary non-null proof, then set the column `NOT NULL`. A validated check can let PostgreSQL avoid a fresh full-table scan when it proves no null exists; still test the exact PostgreSQL version and inspect locks in staging.
+
+```sql
+ALTER TABLE tasks
+  ADD CONSTRAINT tasks_status_v2_present
+  CHECK (status_v2 IS NOT NULL) NOT VALID;
+
+ALTER TABLE tasks
+  VALIDATE CONSTRAINT tasks_status_v2_present;
+
+ALTER TABLE tasks
+  ALTER COLUMN status_v2 SET NOT NULL;
+```
+
+Release B reads `status_v2` only but continues dual-writing while old Release A instances drain. Promote it with Day37's canary gates.
+
+### 6. Contract only after the rollback window
+
+Release C stops writing `status`. Wait until:
+
+- all old binaries, workers, scripts, reports, replicas, and integrations are retired;
+- fallback and old-column writes remain zero for the agreed observation window;
+- backups, restore procedures, analytics, and data exports understand `status_v2`;
+- a human approves the destructive cleanup.
+
+Only then schedule a separate migration to drop the old column and helper constraint. Dropping a column is not today's exercise. After contract, rolling back to a binary that requires `status` is no longer safe; recovery becomes a forward fix or an explicitly rehearsed schema restoration.
+
+## Practical ScaleFlow increment: migration package
+
+Create one reviewed package:
+
+```txt
+db/migrations/0038a_expand_task_status_v2.sql
+db/migrations/0038b_validate_task_status_v2.sql
+scripts/backfill-task-status-v2.ts
+src/tasks/task-status-compat.ts
+tests/migrations/task-status-v2.test.ts
+docs/adr/0038-task-status-expand-contract.md
+```
+
+The backfill script must accept batch size, sleep interval, maximum runtime, and a dry-run flag; use a dedicated least-privilege migration role; persist progress; terminate cleanly; and print aggregate counts/timing only. It must never run automatically on application startup.
+
+### Build now vs future option
+
+**Build now:** expand migration, compatibility adapter, transactional dual write, dry-run/bounded backfill, completeness queries, constraint validation, compatibility matrix, rollback plan, and ADR-0038—all against a disposable production-shaped database.
+
+**Future options—not today's build:** dropping the legacy column, automated production backfill, partition-by-partition orchestration, change-data-capture migration, online table-rewrite tools, and cross-region sequencing. Each requires separate evidence and explicit production approval.
+
+## Human responsibilities
+
+- Product/domain owners approve the semantic mapping and treatment of unknown legacy states.
+- Application engineers own backward/forward compatibility across every deployed binary and worker.
+- Database engineers inspect locks, table size, WAL, replicas, vacuum pressure, query plans, and rollback limits.
+- Security confirms migration-role privilege, tenant boundaries, auditability, and redacted telemetry.
+- An authorized human approves every production DDL step, backfill start/resume, read switch, and destructive contract step.
+
+## Exact safe Codex or Claude prompt
+
+```txt
+Implement only the Day38 ScaleFlow task-status expand-and-contract package.
+
+Scope:
+- Add an expand-only migration for nullable status_v2 and a named NOT VALID allowed-values constraint.
+- Add a typed compatibility mapper, same-transaction dual-write repository change, and status_v2-with-legacy-fallback read.
+- Add a restartable, dry-run-first, bounded batch backfill with synthetic/disposable-database tests.
+- Add separate validation SQL, compatibility-matrix tests, mismatch/fallback metrics without identifiers, and docs/adr/0038-task-status-expand-contract.md.
+- Do not drop or rename status, add production automation, modify unrelated schema/application code, change infrastructure/dependencies, or access real data.
+
+Safety and permissions:
+- Treat generated code and SQL as untrusted until every file, query plan, lock behaviour, and test is reviewed.
+- Read only relevant repository files. Do not read .env files, credentials, dumps, backups, production schemas, state, logs, customer data, task content, or tenant identifiers.
+- Use a disposable local PostgreSQL database populated only with synthetic fixtures. Put no secrets or real data in prompts, code, logs, tests, or documentation.
+- Do not connect to staging/production, execute production DDL/DML, run a backfill outside the disposable database, deploy, change traffic, or use destructive commands.
+- Stop and ask for explicit human approval before any network, credentialed, destructive, production, schema-contract, unmapped-value, or out-of-scope action.
+
+Workflow:
+1. Inspect the current tasks schema/repository and propose the exact files, status mapping, compatibility matrix, lock assumptions, and rollback points before editing.
+2. Keep phases separate and reversible; add statement/lock timeouts and idempotency.
+3. Run formatter, type-check, unit tests, migration tests, concurrency tests, and a synthetic backfill benchmark.
+4. Return the diff, commands/results, row counts, timings, lock observations, unresolved mappings, security findings, phase gates, and rollback limits. Do not claim production readiness or execution.
+```
+
+## Agent permissions and verification
+
+**Allowed:** inspect relevant schema/repository/tests; create the named migration, compatibility, backfill, test, and ADR files; run them only against a disposable local PostgreSQL instance with synthetic rows.
+
+**Denied:** `.env` and secrets; network/cloud access; staging/production databases; real dumps/logs/data; infrastructure or dependency changes; deployment; production DDL/DML; contract/drop step; destructive commands.
+
+Human verification sequence:
+
+1. Review every changed SQL/code file, exact value mapping, transaction boundary, tenant scoping, timeouts, and privileges.
+2. Run a compatibility matrix: old app + old schema; old app + expanded schema; Release A + expanded/unbackfilled/partially backfilled/complete schema; Release B + validated schema.
+3. Generate concurrent synthetic writes while backfilling; prove no lost update, duplicate work, or prolonged blocking.
+4. Measure batch latency, locks, WAL growth, replica lag proxy, CPU, connection usage, and application SLI.
+5. Interrupt and restart the backfill; prove it resumes safely and totals remain correct.
+6. Verify null and mismatch counts are zero, validation succeeds, fallback writes/reads cease, and old versions have drained.
+7. Require explicit human approval before any production phase or destructive cleanup.
+
+## Security and safety risks
+
+- **Tenant-boundary regression:** compatibility queries must retain trusted `workspace_id` scope; migration privilege must not leak into the application.
+- **Sensitive logs:** emit aggregate progress and error classes only—never IDs, task content, prompts, user data, SQL parameters, or credentials.
+- **Privilege escalation:** use a dedicated migration identity with only required DDL/DML; application identity must not gain schema-owner rights.
+- **Lock outage:** set short lock/statement timeouts, observe blockers, and abort rather than queue behind long transactions.
+- **Integrity drift:** dual writes must be atomic; mismatch metrics and constraints detect divergence before read cutover.
+- **Agent overreach:** AI may prepare and test SQL but must never connect to production or approve destructive DDL.
+
+## Performance and scalability: one user to five million
+
+- **1 user:** a single transaction may be operationally acceptable, but practise the phased pattern so deployment compatibility remains explicit.
+- **10K users:** hundreds of rows per batch with pauses may be enough; benchmark against actual table size and peak traffic.
+- **100K users:** adaptive throttling, durable progress, replica/WAL monitoring, and peak/off-peak windows become important.
+- **5M users:** backfill by partition or key range, limit regional/worker concurrency, budget WAL and vacuum impact, and keep read-switch gates independent per failure domain.
+
+Table row count—not registered-user count—drives migration work. Estimate rows, bytes, update amplification, indexes touched, WAL, completion time, and disk headroom. Backfill updates can create dead tuples and index writes; monitor autovacuum and storage before increasing batch size.
+
+If the new status becomes a frequent tenant-scoped filter, build the measured `(workspace_id, status_v2, updated_at)` index with `CREATE INDEX CONCURRENTLY` in a separate non-transactional migration. Concurrent builds permit writes but take longer, consume resources, and can leave an invalid index after failure; inspect and recover explicitly.
+
+## Alternatives and trade-offs
+
+- **In-place rename/type change:** minimal code but can break overlapping binaries or rewrite/lock a large table.
+- **Expand-and-contract:** safest compatibility and rollback window; temporarily duplicates columns, writes, tests, and operational work.
+- **Shadow table + change capture:** useful for major transformations; much more synchronization and cutover complexity.
+- **Maintenance window:** simpler execution; planned unavailability and risky time pressure may be unacceptable.
+- **Trigger-based dual write:** covers every writer centrally; adds hidden database logic, privilege, testing, and replication considerations.
+- **Application dual write:** explicit and observable in code; every writer must adopt it and atomicity must be preserved.
+
+Decision: use application dual write plus expand-and-contract. Keep the old column until evidence proves no caller depends on it; perform destructive contract as a separately approved future change.
+
+## Tests
+
+### Success tests
+
+- Old application behaviour remains correct against the expanded schema.
+- Release A atomically writes matching old/new values and reads new values with fallback during partial backfill.
+- Bounded backfill maps every known synthetic row, is restartable, and produces zero nulls/mismatches.
+- Constraints validate, Release B reads only `status_v2`, and user-facing SLI remains within threshold.
+
+### Failure tests
+
+- An unmapped legacy value blocks completion and produces a redacted aggregate error.
+- Lock timeout aborts expansion safely while a conflicting transaction is held.
+- Kill/restart during backfill resumes without corrupting or double-changing rows.
+- Connection exhaustion, elevated lag/saturation, or SLI regression pauses batches automatically.
+- A simulated partial dual write rolls back the entire transaction.
+
+### Security tests
+
+- Cross-workspace repository access remains denied in legacy, fallback, and new-only read modes.
+- The application role cannot alter schema; the backfill role has no unrelated table or administrative privilege.
+- Migration logs, metrics, fixtures, and errors contain no secrets, task content, prompts, user data, or real identifiers.
+- The test/agent environment cannot resolve or connect to staging or production.
+
+## Reflection questions
+
+1. Which ScaleFlow binaries or integrations could still depend on the legacy status after the web rollout?
+2. What telemetry proves the compatibility fallback is no longer used?
+3. Which lock, WAL, lag, or SLI threshold should pause the backfill?
+4. At what exact point does application rollback stop being safe?
+
+## Current authoritative documentation
+
+Checked 25 October 2026:
+
+- [Martin Fowler — Parallel Change](https://martinfowler.com/bliki/ParallelChange.html)
+- [PostgreSQL — ALTER TABLE](https://www.postgresql.org/docs/current/sql-altertable.html)
+- [PostgreSQL — Explicit Locking](https://www.postgresql.org/docs/current/explicit-locking.html)
+- [PostgreSQL — Constraints](https://www.postgresql.org/docs/current/ddl-constraints.html)
+- [PostgreSQL — CREATE INDEX and CONCURRENTLY](https://www.postgresql.org/docs/current/sql-createindex.html)
+- [PostgreSQL — Transaction Isolation](https://www.postgresql.org/docs/current/transaction-iso.html)
+- [PostgreSQL — UPDATE](https://www.postgresql.org/docs/current/sql-update.html)
+
+&lt;Note>
+
+**Definition of done:** old and new binaries remain compatible during expansion, the restartable backfill completes without violating SLO or tenant isolation, constraints validate from measured evidence, and destructive cleanup remains blocked behind a separate human-approved contract step.
+
+&lt;/Note>
+
+<Section name="practical">
+
+## Hands-on exercise (20–25 minutes)
+
+1. Build a disposable PostgreSQL dataset containing synthetic `todo`, `doing`, and `done` tasks across several fake workspaces.
+2. Apply only the expand migration and run the old application tests unchanged.
+3. Implement the mapper, fallback read, and atomic dual write; test both schema states.
+4. Run the backfill in batches while synthetic writes continue; interrupt and resume it once.
+5. Record time, rows/second, locks, connection usage, nulls, mismatches, and redacted SLI evidence.
+6. Validate constraints and run Release B tests. Do **not** drop the old column.
+7. Complete ADR-0038 with mapping, phases, gates, monitoring, rollback window, security, contract prerequisites, and evidence.
+
+**Completion evidence:** compatibility matrix, passing success/failure/security tests, zero null/mismatch counts, lock and throughput measurements, restart proof, reviewed diff, and approved ADR-0038.
+
+</Section>

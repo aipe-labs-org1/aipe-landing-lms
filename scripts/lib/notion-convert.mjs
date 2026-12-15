@@ -2,10 +2,10 @@
 // Pure: text in, { mdx, assets, warnings, meta } out. scripts/notion-to-lesson.mjs does the file I/O.
 // Heading rules are documented in docs/notion-import.md.
 
-const OBJECTIVES_RE = /learning (outcomes|objectives)/i;
+const OBJECTIVES_RE = /learning (outcomes?|objectives)/i;
 const QUIZ_RE = /(knowledge (assessment|check)|\bquiz\b)/i;
-const PRACTICAL_RE = /(practical (project|work|task)|must-?dos?|interactive exercise|learner checks|\bchecklist\b|definition of done|\bevidence\b)/i;
-const DROP_CALLOUT_RE = /(LMS Lesson|Diagram viewing)/i;
+const PRACTICAL_RE = /(practical (project|work|task)|must-?dos?|interactive exercise|hands-on exercise|learner checks|\bchecklist\b|definition of done|\bevidence\b)/i;
+const DROP_CALLOUT_RE = /(LMS Lesson|Diagram viewing|COURSE\\?_STATUS)/i;
 
 export function slugify(s) {
   return s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
@@ -58,15 +58,34 @@ function escapeMdx(t) {
 const yamlStr = (s) => JSON.stringify(s);
 const yamlJson = (v) => JSON.stringify(v, null, 2).replace(/\n/g, "\n  ");
 
+/** Notion `<table>` blocks → GitHub pipe tables (outside code fences). */
+function tablesToMarkdown(md) {
+  return mapText(md, (t) => t.replace(/<table[^>]*>([\s\S]*?)<\/table>/g, (_, body) => {
+    const rows = [...body.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((r) =>
+      [...r[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => inlineTags(c[1]).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|").trim()));
+    if (!rows.length) return "";
+    const w = Math.max(...rows.map((r) => r.length));
+    const line = (r) => `| ${Array.from({ length: w }, (_, i) => r[i] ?? "").join(" | ")} |`;
+    return "\n" + [line(rows[0]), line(Array(w).fill("---")), ...rows.slice(1).map(line)].join("\n") + "\n";
+  }));
+}
+
+/** Day pages in the Full Stack course use `#` for sections and `##` inside them: shift down one level. */
+function shiftHeadings(md) {
+  return mapText(md, (t) => t.split("\n").map((l) => (/^#{1,5} /.test(l) ? "#" + l : l)).join("\n"));
+}
+
 export function convert(input, opts = {}) {
   const warnings = [];
   let md = input.replace(/\r\n/g, "\n");
   const wrapped = md.match(/<content>([\s\S]*)<\/content>/);
   if (wrapped) md = wrapped[1];
+  if (opts.layout === "fullstack") md = shiftHeadings(md);   // must run before the title is read; the page has no H1
+  md = tablesToMarkdown(md);
 
   // ---- Title (from options, or the first H1) ----
   let title = opts.title ?? "";
-  const h1 = md.match(/^# (.+)$/m);
+  const h1 = opts.layout === "fullstack" ? null : md.match(/^# (.+)$/m);
   if (!title && h1) title = h1[1].trim();
   if (h1) md = md.replace(h1[0], "");
   title = title.replace(/^Day\s*\d+\s*[—–:-]\s*/i, "").trim();
@@ -76,6 +95,8 @@ export function convert(input, opts = {}) {
   const meta = {};
   md = md.replace(/<callout[^>]*>([\s\S]*?)<\/callout>/g, (_, body) => {
     const text = inlineTags(body).trim();
+    const tb = text.match(/^\*\*Timebox:\*\*\s*([\d–-]+)\s*minutes?\.?\s*\*\*One concept:\*\*\s*([\s\S]+)$/);
+    if (tb) { meta.duration = `${tb[1]} min`; meta.summary = tb[2].trim().replace(/\s+/g, " "); return ""; }
     if (DROP_CALLOUT_RE.test(text)) {
       const mins = text.match(/Estimated study:?\*{0,2}\s*(\d+)\s*min/i);
       if (mins) meta.duration = `${mins[1]} min`;
@@ -135,7 +156,8 @@ export function convert(input, opts = {}) {
 
     if (OBJECTIVES_RE.test(h)) {
       const items = [...body.matchAll(/^\s*(?:\d+[.)]|[-*])\s+(.+)$/gm)].map((m) => inlineTags(m[1]).trim());
-      objectives = items;
+      objectives = items.length ? items : [inlineTags(body).replace(/\s+/g, " ").trim()].filter(Boolean);
+      if (!items.length) continue;
       const rest = body.split("\n").filter((l) => !/^\s*(\d+[.)]|[-*])\s+/.test(l)).join("\n").trim();
       if (rest) contentParts.push(rest);
       continue;
