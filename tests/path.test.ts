@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { getCourses } from "../lib/content.ts";
+import { getAllCourses } from "../lib/content.ts";
 import {
   dayLessonId, dayLessons, dayView, daysUsingLesson, evidenceStatus, evidenceSummary, nextAction, parsePath, pathLessonSteps,
   pathProblems, pathProgress, resolveRoute, sourceMap, validateEvidence,
@@ -18,7 +18,7 @@ const cohort: CohortPath = parsePath(raw);
 async function realIndexes() {
   const lessons: LessonIndex = new Map();
   const published: PublishedIndex = new Map();
-  for (const c of await getCourses()) {
+  for (const c of await getAllCourses()) {
     for (const l of c.lessons) {
       lessons.set(l.id, { title: l.title, status: l.status });
       if (l.status === "ready") published.set(l.id, { id: l.id, title: l.title, steps: l.steps });

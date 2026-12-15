@@ -7,6 +7,7 @@ import { Check, Syllabus } from "@/components/lms/Syllabus";
 import { Video } from "@/components/Video";
 import { requireMember } from "@/lib/auth";
 import { getCourse, getLesson, type Lesson } from "@/lib/content";
+import { isAdmin } from "@/lib/env";
 import { renderMdx } from "@/lib/mdx";
 import { daysUsingLesson } from "@/lib/path-logic";
 import { getPath } from "@/lib/path";
@@ -27,7 +28,9 @@ export async function generateMetadata({ params }: Props) {
 export default async function LessonPage({ params, searchParams }: Props) {
   const { course: courseSlug, lesson: lessonSlug } = await params;
   const member = await requireMember();
-  const [course, lesson] = await Promise.all([getCourse(courseSlug), getLesson(courseSlug, lessonSlug)]);
+  // The team can open draft lessons to review them; members get a 404 (drafts are hidden from them).
+  const drafts = isAdmin(member.email);
+  const [course, lesson] = await Promise.all([getCourse(courseSlug, { drafts }), getLesson(courseSlug, lessonSlug, { drafts })]);
   if (!course || !lesson) notFound();
 
   const [states, cohortPath] = await Promise.all([memberProgressStates(member.id, [course]), getPath()]);
@@ -57,8 +60,11 @@ export default async function LessonPage({ params, searchParams }: Props) {
           <Syllabus course={course} states={states} current={lesson} step={step} />
         </aside>
 
-        <main className="lms-main">
+        <main className="lms-main" id="main" tabIndex={-1}>
           <div className="label">Day {lesson.day}{lesson.duration ? ` · ${lesson.duration}` : ""}{lesson.category ? ` · ${lesson.category}` : ""}</div>
+          {lesson.status === "draft" && (
+            <div className="notice warn" style={{ marginBottom: 16 }}>Draft preview. Members can&apos;t see this lesson until it&apos;s marked ready.</div>
+          )}
           <h1>{lesson.title}</h1>
           {inPath.length > 0 && (
             <p className="small path-note">

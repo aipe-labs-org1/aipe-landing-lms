@@ -5,7 +5,7 @@ export const metadata = { title: "Start here" };
 // Where members land after onboarding: how the LMS works and what to do first.
 export default async function StartPage() {
   return (
-    <main className="page">
+    <main className="page" id="main" tabIndex={-1}>
       <div className="label">AIPE Labs · Step 2 of 2</div>
       <h1>You&apos;re in. Here&apos;s how it works.</h1>
       <div className="stack" style={{ marginTop: 20 }}>

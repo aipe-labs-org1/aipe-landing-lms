@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { COHORT } from "@/lib/cohort";
 import type { Course } from "@/lib/content";
 import { courseFacts, formatMinutes, infoLines, parseMinutes } from "@/lib/course-info";
 import { isLessonDone, isStepDone, STEP_LABEL, STEP_SHORT, type LessonState, type StepKey } from "@/lib/steps";
@@ -20,7 +21,7 @@ export function CourseLanding({ course, mode, states, progress, ctaHref, ctaLabe
   const learn = course.learn.length ? course.learn : course.lessons.flatMap((l) => l.objectives).slice(0, 6);
 
   return (
-    <main className="clanding">
+    <main className="clanding" id="main" tabIndex={-1}>
       <nav className="crumbs" aria-label="Breadcrumb">
         <Link href={mode === "member" ? "/learn" : "/"}>{mode === "member" ? "Courses" : "AIPE Labs"}</Link><span>›</span>
         <span>{course.short ?? course.title}</span>
@@ -36,7 +37,7 @@ export function CourseLanding({ course, mode, states, progress, ctaHref, ctaLabe
           <div className="badges">
             <span className="badge">{course.level}</span>
             {facts.minutes > 0 && <span className="badge ghost">{formatMinutes(facts.minutes)}</span>}
-            <span className="badge ghost">{facts.days} days</span>
+            <span className="badge ghost">{COHORT.courseDays} days</span>
           </div>
           <h1>{course.title}</h1>
           <p className="chero-sub">{course.description}</p>
@@ -51,7 +52,7 @@ export function CourseLanding({ course, mode, states, progress, ctaHref, ctaLabe
           )}
           <Link className="btn lg" href={ctaHref}>{ctaLabel}</Link>
         </div>
-        <InfoCard course={course} lines={infoLines(facts, course.level)} ctaHref={ctaHref} ctaLabel={ctaLabel} cta={false} />
+        <InfoCard course={course} lines={infoLines(facts, course.level, COHORT.courseDays)} ctaHref={ctaHref} ctaLabel={ctaLabel} cta={false} />
       </header>
 
       <section className="csection">

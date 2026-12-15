@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { getCourses, getLesson } from "../lib/content.ts";
+import { getAllCourses, getCourses, getLesson } from "../lib/content.ts";
 import { getLessonAssetsFor } from "../lib/assets.ts";
 import { COHORT } from "../lib/cohort.ts";
 import { hashToken, newToken } from "../lib/tokens.ts";
@@ -66,4 +66,16 @@ test("cohort facts the pages depend on", () => {
   assert.equal(COHORT.pricePaise, 499900);
   assert.equal(COHORT.courseDays, 14);
   assert.ok(COHORT.paymentWindowHours > 0);
+});
+
+test("draft lessons are hidden from members but listed for the team (QA #49)", async () => {
+  const all = await getAllCourses();
+  const drafts = all.flatMap((c) => c.lessons.filter((l) => l.status === "draft").map((l) => ({ course: c.slug, slug: l.slug })));
+  assert.ok(drafts.some((d) => d.course === "claude-code" && d.slug === "1-welcome"), "Claude Code Welcome is a draft");
+  const member = await getCourses();
+  for (const d of drafts) {
+    const course = member.find((c) => c.slug === d.course);
+    assert.ok(!course?.lessons.some((l) => l.slug === d.slug), `${d.course}/${d.slug} not in the member syllabus`);
+    assert.equal(await getLesson(d.course, d.slug), null, `${d.course}/${d.slug} can't be opened`);
+  }
 });

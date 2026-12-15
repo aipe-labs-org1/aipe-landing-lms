@@ -2,7 +2,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { cache } from "react";
-import { getCourses } from "./content";
+import { getAllCourses, getCourses } from "./content";
 import { db } from "./db";
 import { getOnboarding } from "./onboarding";
 import { memberProgressStates, setStep } from "./progress";
@@ -19,7 +19,7 @@ export const getPath = cache(async (): Promise<CohortPath> => parsePath(JSON.par
 /** Every lesson, whatever its status. For the team's source map and the path checks. */
 export async function getLessonIndex(): Promise<LessonIndex> {
   const index: LessonIndex = new Map();
-  for (const c of await getCourses()) for (const l of c.lessons) index.set(l.id, { title: l.title, status: l.status });
+  for (const c of await getAllCourses()) for (const l of c.lessons) index.set(l.id, { title: l.title, status: l.status });
   return index;
 }
 

@@ -417,6 +417,11 @@ table.data .build { max-width: 340px; color: var(--text-muted); }
 }
 .theme-toggle:hover { color: var(--text); border-color: var(--accent); }
 
+/* Skip link: hidden until focused with the keyboard, then shown top-left above everything. */
+.skip-link { position: absolute; left: 8px; top: -100px; z-index: 1000; padding: 8px 14px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
+.skip-link:focus { top: 8px; outline: 2px solid var(--text); outline-offset: 2px; }
+main[tabindex="-1"]:focus { outline: none; }
+
 /* ===== Cohort 1 path ===== */
 .path-hero { border-color: var(--accent); padding: 24px; }
 .path-next { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }

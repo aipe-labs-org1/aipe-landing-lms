@@ -22,7 +22,7 @@ export default async function LearnPage() {
   const dayStarted = !!cur && (cur.started || progress.daysDone > 0);
 
   return (
-    <main className="page">
+    <main className="page" id="main" tabIndex={-1}>
       <div className="label">AIPE Labs · {COHORT.name}</div>
       <h1>Welcome{progress.daysDone > 0 || last ? " back" : ""}, {firstName}</h1>
       <p className="muted" style={{ marginBottom: 24 }}>

@@ -123,7 +123,8 @@ function toMeta(l: Lesson): LessonMeta {
   return meta;
 }
 
-export const getCourses = cache(async (): Promise<Course[]> => {
+/** Every lesson, drafts included. Only for team pages such as /admin/content. */
+export const getAllCourses = cache(async (): Promise<Course[]> => {
   const dirs = (await readdir(CONTENT_DIR, { withFileTypes: true })).filter((d) => d.isDirectory());
   const courses = await Promise.all(
     dirs.map(async (d) => {
@@ -140,12 +141,21 @@ export const getCourses = cache(async (): Promise<Course[]> => {
   return courses.sort((a, b) => a.order - b.order);
 });
 
-export async function getCourse(slug: string): Promise<Course | null> {
-  return (await getCourses()).find((c) => c.slug === slug) ?? null;
+/**
+ * Courses as members see them: draft lessons are left out, so they don't show in the
+ * syllabus, can't be opened, and don't count towards progress. Use getAllCourses for team views.
+ */
+export const getCourses = cache(async (): Promise<Course[]> =>
+  (await getAllCourses()).map((c) => ({ ...c, lessons: c.lessons.filter((l) => l.status !== "draft") })),
+);
+
+/** `drafts: true` (team preview) includes draft lessons; members never get them. */
+export async function getCourse(slug: string, opts: { drafts?: boolean } = {}): Promise<Course | null> {
+  return (await (opts.drafts ? getAllCourses() : getCourses())).find((c) => c.slug === slug) ?? null;
 }
 
-export async function getLesson(course: string, slug: string): Promise<Lesson | null> {
-  const c = await getCourse(course);
+export async function getLesson(course: string, slug: string, opts: { drafts?: boolean } = {}): Promise<Lesson | null> {
+  const c = await getCourse(course, opts);
   const meta = c?.lessons.find((l) => l.slug === slug);
   if (!meta) return null;
   const file = (await readdir(path.join(CONTENT_DIR, course))).find((f) => f.replace(/\.mdx?$/, "") === slug);

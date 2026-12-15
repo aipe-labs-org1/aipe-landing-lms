@@ -7,7 +7,7 @@ const KIND_LABEL = { skill: "Skill", prompt: "Prompt", agent: "Agent", template:
 export default async function ToolkitPage() {
   const items = await getToolkit();
   return (
-    <main className="page">
+    <main className="page" id="main" tabIndex={-1}>
       <div className="label">AIPE Labs · Toolkit</div>
       <h1>Skills, prompts and agents</h1>
       <p className="muted" style={{ marginBottom: 24 }}>

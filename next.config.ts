@@ -11,6 +11,11 @@ const nextConfig: NextConfig = {
     "/learn/**": ["./content/**/*", "./toolkit/**/*"],
     "/admin/**": ["./content/**/*"],
   },
+  // One canonical host: www.aipelabs.com → aipelabs.com (same path and query). Login cookies and
+  // emailed links use APP_URL (the apex), so a session started on www wouldn't carry over.
+  async redirects() {
+    return [{ source: "/:path*", has: [{ type: "host", value: "www.aipelabs.com" }], destination: "https://aipelabs.com/:path*", permanent: true }];
+  },
 };
 
 export default nextConfig;
