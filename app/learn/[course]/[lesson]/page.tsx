@@ -54,7 +54,7 @@ export default async function LessonPage({ params, searchParams }: Props) {
           <Syllabus course={course} states={states} current={lesson} step={step} />
         </aside>
 
-        <main className="lms-main">
+        <main className="lms-main" id="main" tabIndex={-1}>
           <div className="label">Day {lesson.day}{lesson.duration ? ` · ${lesson.duration}` : ""}{lesson.category ? ` · ${lesson.category}` : ""}</div>
           <h1>{lesson.title}</h1>
           {lesson.summary && <p className="muted" style={{ marginBottom: 16 }}>{lesson.summary}</p>}

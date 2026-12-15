@@ -17,7 +17,7 @@ export default async function LearnPage() {
   const firstName = member.name.split(" ")[0];
 
   return (
-    <main className="page">
+    <main className="page" id="main" tabIndex={-1}>
       <div className="label">AIPE Labs · Cohort 1</div>
       <h1>Welcome back, {firstName}</h1>
       <p className="muted" style={{ marginBottom: 24 }}>Four courses. One lesson and one build task a day, for 14 days.</p>

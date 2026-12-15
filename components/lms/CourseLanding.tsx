@@ -20,7 +20,7 @@ export function CourseLanding({ course, mode, states, progress, ctaHref, ctaLabe
   const learn = course.learn.length ? course.learn : course.lessons.flatMap((l) => l.objectives).slice(0, 6);
 
   return (
-    <main className="clanding">
+    <main className="clanding" id="main" tabIndex={-1}>
       <nav className="crumbs" aria-label="Breadcrumb">
         <Link href={mode === "member" ? "/learn" : "/"}>{mode === "member" ? "Courses" : "AIPE Labs"}</Link><span>›</span>
         <span>{course.short ?? course.title}</span>

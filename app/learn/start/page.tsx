@@ -8,7 +8,7 @@ export default async function StartPage() {
   const courses = await getCourses();
   const first = courses[0]?.lessons[0];
   return (
-    <main className="page">
+    <main className="page" id="main" tabIndex={-1}>
       <div className="label">AIPE Labs · Step 2 of 2</div>
       <h1>You&apos;re in. Here&apos;s how it works.</h1>
       <div className="stack" style={{ marginTop: 20 }}>
