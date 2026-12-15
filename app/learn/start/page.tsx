@@ -1,24 +1,21 @@
 import Link from "next/link";
-import { getCourses } from "@/lib/content";
 
 export const metadata = { title: "Start here" };
 
 // Where members land after onboarding: how the LMS works and what to do first.
 export default async function StartPage() {
-  const courses = await getCourses();
-  const first = courses[0]?.lessons[0];
   return (
     <main className="page">
       <div className="label">AIPE Labs · Step 2 of 2</div>
       <h1>You&apos;re in. Here&apos;s how it works.</h1>
       <div className="stack" style={{ marginTop: 20 }}>
         <div className="card">
-          <strong>1. Learn.</strong> <Link href="/learn">Courses</Link> has four tracks, one lesson and one build task a day.
-          Tick a lesson off when its &ldquo;Done when&rdquo; list is true. Your progress is saved, and the home page shows where you left off.
+          <strong>1. Follow your 14 days.</strong> <Link href="/learn">Your path</Link> shows today&apos;s outcome, the lesson to read, a short task list
+          and the evidence to submit. Both Claude Code and Codex lead to the same outcome each day. The four courses stay as a reference library.
         </div>
         <div className="card">
           <strong>2. Build.</strong> Write your plan as GitHub issues, then point Claude Code or Codex at them one by one:
-          build, test, merge, deploy. Deploy to Vercel + Supabase or Firebase + Google Cloud.
+          build, test, review, deploy. The cohort stack is Vercel + Supabase. By Day 14 you show a live URL and a reviewed pull request.
         </div>
         <div className="card">
           <strong>3. Use the toolkit.</strong> <Link href="/learn/toolkit">Toolkit</Link> has the skills, prompts and agents we use.
@@ -29,8 +26,8 @@ export default async function StartPage() {
           Your invite is in your welcome email.
         </div>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-          {first && <Link className="btn" href={`/learn/${first.id}`}>Start lesson 1</Link>}
-          <Link className="btn ghost" href="/learn">All courses</Link>
+          <Link className="btn" href="/learn/path/1">Start Day 1</Link>
+          <Link className="btn ghost" href="/learn">Your path</Link>
         </div>
       </div>
     </main>

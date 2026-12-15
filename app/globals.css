@@ -416,3 +416,27 @@ table.data .build { max-width: 340px; color: var(--text-muted); }
   cursor: pointer; font-size: 16px; line-height: 1; padding: 0;
 }
 .theme-toggle:hover { color: var(--text); border-color: var(--accent); }
+
+/* ===== Cohort 1 path ===== */
+.path-hero { border-color: var(--accent); padding: 24px; }
+.path-next { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.path-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.path-list li.current .path-row { border-color: var(--accent); }
+.path-row {
+  display: flex; gap: 16px; align-items: center; text-decoration: none; color: var(--text);
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+}
+.path-row:hover { border-color: var(--accent); color: var(--text); }
+.path-num { font: 600 12px var(--mono); text-transform: uppercase; color: var(--accent); min-width: 48px; }
+.path-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.path-section { margin-top: 32px; max-width: 760px; }
+.path-section h2 { font-size: 18px; margin-bottom: 12px; }
+.path-lessons { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.path-lessons a {
+  display: flex; gap: 12px; align-items: center; padding: 12px 14px; color: var(--text); text-decoration: none;
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px;
+}
+.path-lessons a:hover { border-color: var(--accent); }
+.path-note { color: var(--text-muted); margin: 4px 0 12px; }
+.tool-options { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+@media (max-width: 560px) { .path-row { flex-wrap: wrap; } .path-num { min-width: 0; } }

@@ -22,6 +22,9 @@ Next.js 16 App Router, React 19 (server actions, `useActionState`), TypeScript, 
 - `PLACEHOLDER_VIDEO_ID` is shown for every lesson without its own `videoId`. Set to `youtube:fl1DSmwQKKY` (official "What is Claude Code?" video) on Vercel production and preview and in `.env.local`; replace per lesson as real videos arrive.
 - Production changes (migrations, env vars, deploys) need the user's go-ahead each time. Migration 006 was applied to production on 2026-12-09 at the user's request; 007 (Slack) is not applied to production yet.
 
+## Cohort 1 path (14 days)
+`/learn` home leads with the guided path; the four courses are a reference library. Defined in `content/cohort-1-path.json` (days, per-tool lesson ids, tasks, evidence fields, optional, source map), explained in `docs/cohort-path.md`, source map in `docs/cohort-path-source-map.md` (`npm run path:map`). Logic in `lib/path-logic.ts` (pure, tested in `tests/path.test.ts`), loading and storage in `lib/path.ts`, pages `app/learn/path/**`, team view `/admin/path`. Progress reuses `step_progress` with stand-in ids (`path/day-N`, `path/route`), no migration. Only `status: ready` lessons reach members; video, optional lessons and electives never block a day. Do not change brief outcomes without the user.
+
 ## Daily lesson model
 Five steps per day, stored per member in `cohort.step_progress` (migration 006): `video`, `content`, `quiz`, `practical`, `github`. A day is complete when all its steps are done; `lesson_progress` is kept in sync.
 - Quiz is graded on the server (answers never reach the client), pass is 80%, best score kept, a pass is never undone.
@@ -29,7 +32,7 @@ Five steps per day, stored per member in `cohort.step_progress` (migration 006):
 - Pure logic lives in `lib/steps.ts`, tested in `tests/steps.test.ts`.
 
 ## Code map
-- `lib/content.ts` loads and validates MDX; `lib/sections.ts` splits `<Section name="practical">`; `lib/progress.ts` progress queries; `lib/assets.ts` and `app/learn/assets/[course]/[file]/route.ts` gated downloads (allow-list from lesson front matter only); `lib/video.ts` embeds (Bunny signed, `youtube:`, `loom:`).
+- `lib/path.ts` / `lib/path-logic.ts` Cohort 1 path (see above); `lib/content.ts` loads and validates MDX; `lib/sections.ts` splits `<Section name="practical">`; `lib/progress.ts` progress queries; `lib/assets.ts` and `app/learn/assets/[course]/[file]/route.ts` gated downloads (allow-list from lesson front matter only); `lib/video.ts` embeds (Bunny signed, `youtube:`, `loom:`).
 - `app/learn/[course]/[lesson]/page.tsx` two-pane lesson (`?step=`), `app/learn/actions.ts` server actions, `components/lms/*` UI, `app/courses/[course]` public landing, `app/admin/progress` team view. Styles in `app/globals.css` (`.lms*`, `.syllabus`, `.quiz`, `.clanding`). Theme: all colours are CSS variables in `:root` (dark) and `:root[data-theme="light"]`; `components/ThemeToggle.tsx` (in `Topbar`) flips `data-theme` and saves it in `localStorage.theme`; an inline script in `app/layout.tsx` sets it before paint (saved choice, else system preference). Use variables, never hard-coded colours. Code blocks stay dark in both themes.
 - Landing page `/`: hand-written `landing/index.html` served by `app/route.ts` (placeholders filled by `lib/landing.ts`). It is **light only, permanently**: its own self-contained CSS (paper/ink palette, Inter + JetBrains Mono, the same fonts as the LMS; never introduce another family), `color-scheme: light`, no theme toggle, ignores the OS dark preference. It has its own sticky header and footer (not `Topbar`). The LMS keeps the dark/light toggle.
 - `lib/cohort.ts` cohort facts, `lib/auth.ts` sessions, `lib/applications.ts` apply/accept/pay/revoke, `lib/email*.ts` Resend.
@@ -37,7 +40,7 @@ Five steps per day, stored per member in `cohort.step_progress` (migration 006):
 
 ## Content
 Lessons: `content/<course>/<n>-<slug>.mdx`, assets in `content/<course>/assets/`. Front matter: `title, day, type, order, videoId, status (draft|ready), objectives, quiz[{q,options,answer,explain}], passScore, checklist, github, assets[{title,file,kind,description}]`.
-Status: Codex Days 1-7 and Claude Code Days 1-7 imported from Notion, all now `status: ready` (published 2026-12-09), each with a 5-question quiz. Codex Days 1-6 quizzes came from Notion; Claude Code Days 1-7 and Codex Day 7 quizzes were written by Claude from the lesson text and need human review. Prompt packs exist for Codex Days 1-7 and Claude Code Days 1, 3, 5, 6. Marketing and Scalable Engineering have no Notion content yet. Imports were not diffed against Notion; images are not imported; Mermaid stays as code.
+Status: Codex Days 1-7 and Claude Code Days 1-7 imported from Notion, all now `status: ready` (published 2026-12-09), each with a 5-question quiz. Codex Days 1-6 quizzes came from Notion; Claude Code Days 1-7 and Codex Day 7 quizzes were written by Claude from the lesson text and need human review. Prompt packs exist for Codex Days 1-7 and Claude Code Days 1, 3, 5, 6. Marketing and Scalable Engineering lessons are placeholder stubs, now `status: draft` (Marketing's Notion page was not readable by the Notion connector on 2026-12-14; Full Stack Developer & Engineer Notion, 42 days, is readable and is the likely source for Days 8-11 of the path). Imports were not diffed against Notion; images are not imported; Mermaid stays as code.
 Do not mark new content `ready` without the user's say-so.
 
 ## GitHub and workflow

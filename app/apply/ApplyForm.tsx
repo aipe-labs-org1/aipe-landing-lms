@@ -37,12 +37,12 @@ export function ApplyForm({ submitLabel }: { submitLabel: string }) {
       </div>
 
       <div className="field">
-        <label htmlFor="building">What will you build in the 14 days?</label>
+        <label htmlFor="building">What have you built so far, and what is the one thing you want to ship in 14 days?</label>
         <textarea id="building" name="building" required maxLength={500} defaultValue={v.building}
-          placeholder="e.g. A WhatsApp bot that answers questions from my clinic's FAQ, live for 10 patients."
+          placeholder="e.g. I have a Lovable prototype of a clinic FAQ bot. I want the patient question flow live for 10 patients."
           aria-invalid={!!e.building} aria-describedby={e.building ? "building-error" : "building-hint"} />
         {e.building ? <span className="error" id="building-error">{e.building}</span>
-          : <span className="hint" id="building-hint">1–2 lines. Small and specific beats big and vague.</span>}
+          : <span className="hint" id="building-hint">Two short parts: what exists today (a prototype, a repo, or just an idea), and the one journey you want live by Day 14. Small and specific beats big and vague.</span>}
       </div>
 
       {/* Honeypot for bots */}
