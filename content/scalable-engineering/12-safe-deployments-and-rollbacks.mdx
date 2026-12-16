@@ -152,7 +152,7 @@ Rollback is unsafe when the previous binary is incompatible with a data or exter
 
 Add a pure TypeScript decision function. The deployment platform can consume its result, but the function itself has no cloud access and cannot change traffic.
 
-```ts
+```tsx
 export type Window = {
   eligible: number;
   errorRate: number;
@@ -222,7 +222,7 @@ Create `deploy/release-policy.yaml` with:
 
 ## Exact safe Codex or Claude prompt
 
-```txt
+```
 Implement only the Day37 ScaleFlow progressive-delivery increment.
 
 Scope:
@@ -333,11 +333,11 @@ Checked 24 October 2026:
 - [Kubernetes — Liveness, readiness, and startup probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/)
 - [Kubernetes — Deployment rollout and rollback semantics](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
 
-&lt;Note>
+<Note>
 
 **Definition of done:** the candidate can be started without traffic, assessed with trustworthy labelled evidence, promoted only through explicit gates, and removed quickly through a rehearsed rollback that restores the user journey.
 
-&lt;/Note>
+</Note>
 
 <Section name="practical">
 

@@ -1,0 +1,369 @@
+---
+title: "Engineering from Constraints"
+day: 1
+type: video
+order: 1
+videoId: ""
+duration: "35–45 min"
+status: draft
+objectives: [
+    "By the end of this lesson, you can turn a product outcome into a small set of measurable constraints, draw ScaleFlow's system context, distinguish today's commitments from future scale hypotheses, and record one reversible architecture decision."
+  ]
+checklist: [
+    "Identify the human actor, owned data and every external system.",
+    "Store the minimum data needed for the outcome.",
+    "Do not send credentials, private repository content or unnecessary personal data to an AI provider.",
+    "Make generated plans reviewable; never let generated text trigger external actions today.",
+    "Keep secrets server-side and outside source control, logs and browser bundles.",
+    "Define safe behaviour when AI and notification providers time out or return malformed output.",
+    "Treat agent-generated documentation and code as untrusted until diff review and tests pass.",
+    "Require separate human approval for destructive, production or permission-changing actions."
+  ]
+quiz: [
+    {
+      "q": "Which of these is a measurable constraint rather than an aspiration?",
+      "options": [
+        "The app must be fast",
+        "The app must be scalable",
+        "p95 for creating a goal is under 500 ms at 100 concurrent users",
+        "The app must be secure"
+      ],
+      "answer": 2,
+      "explain": "\"Fast\", \"secure\" and \"scalable\" are aspirations. A useful requirement has a metric, a scope and a review point."
+    },
+    {
+      "q": "What is the difference between a constraint and an assumption?",
+      "options": [
+        "They mean the same thing",
+        "A constraint limits the solution space; an assumption is not yet known and needs an owner, an experiment and a review date",
+        "An assumption is always a legal rule",
+        "A constraint is always a guess"
+      ],
+      "answer": 1,
+      "explain": "Budget, deadline and team size are constraints. \"AI plans save enough time to justify model cost\" is an assumption to validate."
+    },
+    {
+      "q": "Why does the lesson start ScaleFlow as a modular monolith instead of microservices?",
+      "options": [
+        "Microservices are not allowed",
+        "Complexity must be earned by a current constraint, and a monolith keeps expensive future changes reversible",
+        "Monoliths are always faster",
+        "The team dislikes Docker"
+      ],
+      "answer": 1,
+      "explain": "A decision is justified only when it satisfies a current constraint or keeps a costly future change reversible."
+    },
+    {
+      "q": "What belongs in the system context view?",
+      "options": [
+        "Frameworks and database tables",
+        "People and external systems",
+        "Class diagrams",
+        "Cloud account IDs"
+      ],
+      "answer": 1,
+      "explain": "The context view shows who and what ScaleFlow talks to, plus trust boundaries, not containers or products."
+    },
+    {
+      "q": "An AI agent drafts your constraint register with an invented \"99.99% uptime\" target. What do you do?",
+      "options": [
+        "Keep it, since the agent is confident",
+        "Reject or relabel it: targets without evidence are hypotheses",
+        "Round it up to 100%",
+        "Delete the register"
+      ],
+      "answer": 1,
+      "explain": "The human owns the decision. Invented targets must be rejected or marked as hypotheses with a measurement plan."
+    }
+  ]
+---
+## Prerequisite Recap
+
+No codebase is required today. Bring only:
+
+- The product idea: ScaleFlow turns a goal into an AI-assisted execution plan.
+- The growth horizon: one user now; an architecture that can evolve toward five million users.
+- A repository or working folder where you can add two documentation files.
+
+## Mental Model — Constraints Before Components
+
+Architecture is not a shopping list of technologies. It is the set of important decisions that protect an outcome under real limits.
+
+Use this chain:
+
+**User outcome → constraint → measurable target → decision → evidence**
+
+- A **functional requirement** says what the user must be able to do.
+- A **quality attribute** says how well the system must do it: security, reliability, latency, operability, cost or scalability.
+- A **constraint** limits the solution space: budget, deadline, regulation, team size or an existing platform.
+- An **assumption** is not yet known. Give it an owner, an experiment and a review date.
+- A **decision** is justified only when it satisfies a current constraint or keeps an expensive future change reversible.
+
+<Note>
+
+“Scalable,” “secure” and “fast” are aspirations, not requirements. A useful requirement has a metric, a scope and a point at which it will be reviewed.
+
+</Note>
+
+## ScaleFlow System Context
+
+The context view deliberately shows people and external systems, not containers, frameworks or cloud products.
+
+```mermaid
+flowchart TD
+    U["Solo user"] -->|"Creates goals; reviews tasks"| S["ScaleFlow"]
+    S -->|"Requests plan suggestions"| A["AI provider"]
+    S -->|"Sends reminders"| N["Notification provider"]
+    S -->|"Stores product data"| D[("ScaleFlow data store")]
+```
+
+**Trust boundary:** ScaleFlow owns application behaviour and stored product data. The AI and notification providers are external dependencies; their availability, data handling and failure modes cannot be assumed.
+
+## Core Explanation
+
+### 1. Start with a one-sentence problem statement
+
+> Busy knowledge workers lose execution momentum because goals remain vague. ScaleFlow converts one goal into a reviewable task plan and lets the user track progress without manually designing a project structure.
+> 
+
+This statement names the user, pain and outcome. It does not prescribe microservices, Redis, Kubernetes or an AI vendor.
+
+### 2. Separate facts from hypotheses
+
+**Known now**
+
+- One user must create a goal, receive or write a plan, edit tasks and record progress.
+- The first version is built and operated by a very small team.
+- AI output can be wrong and must remain reviewable before it changes persistent work.
+
+**Hypotheses to validate**
+
+- AI-generated plans save enough time to justify external model cost.
+- Reminders increase task completion.
+- Team collaboration is valuable enough to introduce tenancy and role management.
+
+**Future horizon, not a Day01 requirement**
+
+- Five million registered users.
+- Regional deployment, queues, caches, partitioning and independent services.
+- Formal multi-region recovery objectives.
+
+### 3. Create a measurable constraint register
+
+| Area | Current measurable constraint | Evidence | Review trigger |
+| --- | --- | --- | --- |
+| User value | A new user can create one goal and a usable first plan in under 3 minutes. | Timed usability walkthrough. | Five representative users complete the flow. |
+| Correctness | Invalid or incomplete goal input is rejected without storing partial project data. | Success and failure-path tests. | API contract changes. |
+| AI safety | Generated tasks are drafts; the user reviews them before persistence or execution. | UI acceptance test and audit event. | Any autonomous action is proposed. |
+| Security | No secrets enter source control, browser bundles, logs or AI prompts; the data store is not publicly reachable. | Secret scan, configuration review and threat checklist. | First external pilot. |
+| Performance | Non-AI project reads and writes target p95 under 500 ms in the pilot environment. | API timing from a repeatable test. | 100 active users or a missed target. |
+| Reliability | A failed AI or notification call does not lose the user's goal or corrupt a project. | Dependency-failure tests. | Background jobs are introduced. |
+| Cost | Infrastructure and third-party usage stay below £50 per month through the first 100 active users. | Monthly cost report with AI usage separated. | 80% of the budget or 100 active users. |
+| Scale | Build a modular monolith first; keep AI and notifications behind explicit interfaces so they can move off the request path later. | Dependency review and architecture test. | Measured latency, throughput or ownership pressure. |
+
+Targets are initial engineering hypotheses. Change them when evidence changes; do not quietly ignore them.
+
+## Practical ScaleFlow Increment
+
+### Deliverable A — Product constraints
+
+Create docs/`product-constraints.md`:
+
+```markdown
+# ScaleFlow Product Constraints
+
+## Problem
+Busy knowledge workers need to turn a goal into a reviewable execution plan quickly.
+
+## Primary user outcome
+Create one goal, obtain or write a plan, review it, and track progress.
+
+## In scope for the first vertical slice
+- One user
+- One workspace
+- Projects and tasks
+- Draft AI plan with explicit user approval
+
+## Out of scope
+- Multi-tenant collaboration
+- Autonomous external actions
+- Microservices, Kubernetes, sharding, multi-region deployment
+
+## Constraint register
+For each constraint record:
+- ID and category
+- Measurable target
+- Why it matters
+- Evidence or test
+- Owner
+- Review trigger/date
+```
+
+### Deliverable B — The first ADR
+
+Create docs/adr/`0001-start-as-modular-monolith.md`:
+
+```markdown
+# ADR-0001: Start ScaleFlow as a modular monolith
+
+Status: Accepted
+Date: 2026-09-18
+
+## Context
+One developer needs rapid feedback. Scale is currently one user; five million is a horizon, not measured demand. AI and notification providers can fail independently.
+
+## Decision
+Use one deployable application with explicit modules for projects, planning and notifications. Put external providers behind interfaces. Keep state in one authoritative relational store.
+
+## Consequences
+Positive: simple local development, transactions, deployment and debugging.
+Negative: module boundaries require discipline; one deployment couples releases.
+Revisit when: measured load, reliability needs or separate team ownership make independent scaling worth its operational cost.
+
+## Alternatives rejected
+- Microservices now: distribution cost without evidence.
+- Unstructured single module: fastest today but creates expensive coupling.
+```
+
+### Optional bounded TypeScript representation
+
+Do this only if a TypeScript project already exists; otherwise leave it for Day02.
+
+```tsx
+export const pilotConstraints = {
+  nonAiP95Ms: 500,
+  monthlyBudgetGbp: 50,
+  activeUsersBeforeReview: 100,
+  aiOutputRequiresApproval: true,
+} as const;
+```
+
+This is documentation as code, not enforcement. Later lessons will connect targets to tests and telemetry.
+
+## Human + AI Coding-Agent Workflow
+
+### Human responsibilities
+
+- Decide the actual user outcome, budget, risk tolerance and unacceptable failures.
+- Label facts, assumptions and future horizons honestly.
+- Approve the system boundary and ADR.
+- Reject invented targets or claims that lack evidence.
+- Own the final decision; the agent provides a draft, not authority.
+
+### Exact safe prompt for Codex or Claude
+
+```
+You are helping document Day01 of ScaleFlow.
+
+Goal: turn the visible product idea into a measurable problem statement, system context, constraint register, and ADR for starting as a modular monolith.
+
+Permissions:
+- Read the repository.
+- Create or edit only:
+  1. docs/product-constraints.md
+  2. docs/adr/0001-start-as-modular-monolith.md
+- Do not modify application code, dependencies, configuration, CI/CD, infrastructure, credentials, or git history.
+- Do not run network commands, deployments, migrations, package installation, or destructive commands.
+- Never read, display, copy, or infer secrets. If secret-bearing files appear, stop and report only their paths.
+
+Requirements:
+- Separate known facts, assumptions and future scale hypotheses.
+- Every constraint must have a measurable target, evidence method and review trigger.
+- Treat AI output as a draft requiring user approval.
+- Prefer a modular monolith; document why microservices are deferred.
+- Show the proposed file contents and unified diff before writing.
+- After writing, re-read both files and report any ambiguity, contradiction or unverified assumption.
+
+Do not invent user research or production measurements. Mark missing evidence as TBD.
+```
+
+### Agent verification steps
+
+1. Confirm the diff contains only the two permitted documentation files.
+2. Search the diff for tokens, passwords, connection strings, private URLs and personal data.
+3. Confirm every use of “fast,” “secure,” “reliable” or “scalable” has a metric or is explicitly a hypothesis.
+4. Check that the diagram boundary and ADR describe the same system.
+5. Ask the human to approve the diff before committing. A commit is not authorized by this prompt.
+
+## Performance and Scalability: Now Versus Later
+
+| Build now | Measure before changing | Only after evidence |
+| --- | --- | --- |
+| One deployable modular application, clear modules, one authoritative data store, external-provider interfaces. | Request latency, AI latency/cost, error rate, database load and active-user behaviour. | Queues, Redis, read replicas, partitioning, independent services, Kubernetes and multi-region topology. |
+
+At one user, operational simplicity is a performance feature. For five million users, evolvable boundaries matter more today than installing distributed infrastructure. A module can later become a service; a synchronous provider interface can later enqueue work. The trigger must be measured pressure, reliability needs or team ownership—not imagination.
+
+## Alternatives and Trade-offs
+
+- **Platform-first design:** may reduce some later migration work, but increases cost, failure modes and feedback time before product value is known.
+- **Unstructured prototype:** delivers quickly, but mixes UI, provider and data logic, making failures and future extraction harder.
+- **Modular monolith:** slightly more discipline now, while retaining one deployment and straightforward transactions. This is the selected balance.
+- **Fixed targets forever:** creates false certainty. Time-bound targets with review triggers keep the architecture aligned with evidence.
+
+## Tests and Acceptance Criteria
+
+### Success-path checks
+
+- [ ]  A non-technical reader can identify the user, problem, system and external dependencies.
+- [ ]  The happy path—goal → draft plan → human approval → stored tasks—is stated in one sentence.
+- [ ]  Every current constraint has a number or binary condition, evidence method and review trigger.
+- [ ]  Both documentation files exist and agree on the first-release boundary.
+
+### Failure-path checks
+
+- [ ]  AI timeout preserves the goal and returns a recoverable state.
+- [ ]  Malformed AI output cannot silently become executable work.
+- [ ]  Notification failure cannot roll back or corrupt project data.
+- [ ]  Unknown capacity or cost is marked as an assumption rather than presented as fact.
+
+### Security checks
+
+- [ ]  No secret, token, connection string or sensitive customer data appears in the files or agent transcript.
+- [ ]  External systems sit outside ScaleFlow's trust boundary.
+- [ ]  The human-approval boundary for AI output is explicit.
+- [ ]  The agent diff contains no changes outside the two authorised files.
+
+### Completion evidence
+
+The increment is complete when another engineer can read the context and constraints, explain why the modular monolith is appropriate now, and name the precise evidence that would cause the decision to be revisited.
+
+## Reflection Questions
+
+1. Which ScaleFlow assumption is most dangerous if it is wrong?
+2. Which decision would be most expensive to reverse?
+3. What evidence would justify moving AI generation to a queue?
+4. Does “five million users” describe registered users, active users, peak concurrent users or requests per second? Why does that distinction change the design?
+5. Which constraint is owned by the product decision-maker rather than engineering?
+
+## Architecture Decision Record
+
+Today creates **ADR-0001: Start ScaleFlow as a modular monolith**. Keep it accepted until a stated review trigger fires. Do not revise history silently; supersede the ADR when evidence changes.
+
+## Authoritative Material
+
+- [C4 System Context Diagram](https://c4model.com/diagrams/system-context) — how to show the system, users and external dependencies without premature technical detail.
+- [AWS Well-Architected Framework — Six Pillars](https://docs.aws.amazon.com/wellarchitected/latest/framework/the-pillars-of-the-framework.html) — operational excellence, security, reliability, performance efficiency, cost optimisation and sustainability.
+- [Microsoft Azure Well-Architected — Architect Responsibilities](https://learn.microsoft.com/en-us/azure/well-architected/architect-role/fundamentals) — align business constraints, document trade-offs and validate assumptions.
+- [Microsoft Azure Well-Architected — Architecture Decision Records](https://learn.microsoft.com/en-us/azure/well-architected/architect-role/architecture-decision-record) — record context, alternatives, consequences and review conditions.
+- [Martin Fowler — Software Architecture Guide](https://martinfowler.com/architecture/) — focus architectural attention on the important, hard-to-change decisions.
+
+## Day01 Completion Check
+
+- [ ]  I can translate an outcome into measurable constraints.
+- [ ]  I can explain the ScaleFlow context and trust boundary.
+- [ ]  I created the two bounded documentation deliverables.
+- [ ]  I reviewed AI-agent output and verified scope, safety and trade-offs.
+- [ ]  I know what to build now and what to defer until evidence appears.
+
+<Section name="practical">
+
+## Hands-on Exercise — 35 to 45 Minutes
+
+1. **5 minutes:** Rewrite the problem statement in your own words. Remove all technology names.
+2. **8 minutes:** Copy the system-context relationships into your document and confirm every external dependency.
+3. **12 minutes:** Write five measurable constraints covering user value, security, performance, reliability and cost.
+4. **10 minutes:** Complete ADR-0001, including one rejected alternative and its cost.
+5. **5 minutes:** Run the agent verification checklist and review the diff manually.
+6. **Optional 5 minutes:** Replace one invented target with a real measurement plan or stakeholder question.
+
+</Section>

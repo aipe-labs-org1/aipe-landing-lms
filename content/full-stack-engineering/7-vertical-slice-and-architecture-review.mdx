@@ -1,0 +1,583 @@
+---
+title: "Vertical Slice and Architecture Review"
+day: 7
+type: video
+order: 1
+videoId: ""
+duration: "35–45 min"
+status: draft
+objectives: [
+    "By the end of this lesson, you can connect ScaleFlow’s project form, typed HTTP contract and PostgreSQL model into one persistent vertical slice; verify success and failure across every boundary; and record the architectural decision with evidence and reversal signals."
+  ]
+quiz: [
+    {
+      "q": "What does a vertical slice ask that a horizontal layer does not?",
+      "options": [
+        "Is the frontend built?",
+        "Can a user complete one valuable outcome through every boundary?",
+        "Do we have a schema?",
+        "Is the API documented?"
+      ],
+      "answer": 1,
+      "explain": "The slice is the user outcome end to end, not a finished layer."
+    },
+    {
+      "q": "A POST returns 201. Is the slice complete?",
+      "options": [
+        "Yes",
+        "No: the project must also appear after a fresh database read and survive a process restart",
+        "Yes, if tests pass",
+        "Only if cached"
+      ],
+      "answer": 1,
+      "explain": "A 201 alone does not prove persistence."
+    },
+    {
+      "q": "When swapping the in-memory store for PostgreSQL, what stays stable?",
+      "options": [
+        "Nothing",
+        "The Day 5 request and response contract and its validation",
+        "The SQL",
+        "The environment file"
+      ],
+      "answer": 1,
+      "explain": "Replace the adapter, keep the contract. Validation and problem details remain at the Route Handler."
+    },
+    {
+      "q": "Where does DATABASE_URL belong?",
+      "options": [
+        "In the AI prompt",
+        "A NEXT_PUBLIC_ variable",
+        "A server-only, git-ignored local environment file",
+        "The README"
+      ],
+      "answer": 2,
+      "explain": "Never paste connection values into prompts, commits or client-visible variables."
+    },
+    {
+      "q": "What should an architecture review ask?",
+      "options": [
+        "Whether the diagram looks good",
+        "Whether each boundary rejects bad input, failures are safe and observable, and what was measured",
+        "How many files changed",
+        "Which framework is newest"
+      ],
+      "answer": 1,
+      "explain": "A review asks for evidence, then records durable decisions and reversal signals in an ADR."
+    }
+  ]
+checklist: [
+    "You traced the user action and listed every boundary and failure",
+    "The pool, repository and Route Handler adapter swap are implemented after approvals",
+    "The accessible form is connected and refreshes the server-rendered page after creation",
+    "A project survives a restart, and failure and security checks pass",
+    "Latency and query-plan evidence are captured and ADR-0007 is finished"
+  ]
+---
+## Prerequisite recap
+
+Days01–06 established constraints, the TypeScript workspace, server/client boundaries, disciplined React state, a validated **/api/projects** contract and a reviewed PostgreSQL schema. Today integrates those pieces. It does not add authentication, multi-tenancy enforcement or distributed infrastructure; the result remains a local single-user learning slice.
+
+## Mental model: follow one user outcome end to end
+
+A horizontal layer asks, “Did we build the frontend, API or database?” A vertical slice asks, “Can a user complete one valuable outcome through all layers, and can we explain every failure?”
+
+For today, the outcome is: **enter a valid project → persist it → refresh from the database → still see it after process restart**. Each arrow is a contract and a possible failure boundary.
+
+```mermaid
+flowchart LR
+  F[React project form] --> C[Typed client]
+  C --> R[POST /api/projects]
+  R --> V[Runtime validation]
+  V --> P[Project repository]
+  P --> D[(PostgreSQL)]
+  D --> R
+  R --> C
+  C --> X[router.refresh]
+  X --> G[Server-rendered project list]
+  G --> P
+```
+
+## Core explanation
+
+### The slice is complete only when data survives
+
+A 201 response alone does not prove persistence. The page must read through the repository, the newly created project must appear after refresh, and the record must survive an application restart. That evidence distinguishes a durable vertical slice from a convincing demo backed by process memory.
+
+### Preserve boundaries while replacing adapters
+
+The Day05 HTTP request and response shapes stay stable. The Route Handler still validates untrusted JSON and returns problem details. Only the repository adapter changes—from memory to PostgreSQL. This is the value of a clean seam: storage evolves without forcing the browser contract to change.
+
+### Review architecture with evidence
+
+An architecture review is not a diagram recital. It asks:
+
+- Does the happy path work through every boundary?
+- Does each layer reject invalid input at the right place?
+- Do failures become safe, observable outcomes rather than leaked internals?
+- What did we measure?
+- Which decisions are durable, and what evidence would reverse them?
+
+Record the answers in an ADR. An ADR captures context, decision, consequences and status; it is not a promise that the decision can never change.
+
+<Note>
+
+**Build now:** replace the temporary project store with a small PostgreSQL repository, connect the existing form to the existing API, refresh the server-rendered list and capture an end-to-end ADR.
+
+**Future options:** identity, tenant authorization, row-level security, idempotency keys, cache, queues, replicas and service extraction only when later lessons establish the need.
+
+</Note>
+
+## Practical ScaleFlow increment
+
+### 1. Human-controlled prerequisites
+
+Before code changes:
+
+- Apply Day06’s reviewed migration only to a disposable local PostgreSQL database.
+- Seed the synthetic demo user, workspace and owner membership from Day06.
+- Keep the database connection value in a server-only local environment file that is ignored by Git. Never paste it into an AI prompt, commit, screenshot or log.
+- Confirm **DATABASE_URL** is not prefixed with **NEXT_PUBLIC_**.
+
+After reviewing the dependency and lockfile diff, a human may run:
+
+```bash
+pnpm --filter @scaleflow/web add --save-exact pg
+pnpm --filter @scaleflow/web add --save-exact -D @types/pg
+```
+
+Do not upgrade the existing Next.js/React toolchain as part of this lesson. The lockfile must capture the exact resolved versions.
+
+### 2. Create one server-only connection pool
+
+Create **apps/web/lib/db.ts**:
+
+```tsx
+import "server-only";
+import { Pool } from "pg";
+
+declare global {
+  var scaleflowPool: Pool | undefined;
+}
+
+function createPool() {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("Database configuration is unavailable.");
+  }
+
+  return new Pool({
+    connectionString,
+    max: 4,
+    connectionTimeoutMillis: 5_000,
+    idleTimeoutMillis: 30_000,
+  });
+}
+
+export const db = globalThis.scaleflowPool ?? createPool();
+
+if (process.env.NODE_ENV !== "production") {
+  globalThis.scaleflowPool = db;
+}
+```
+
+The development global prevents hot reload from creating unbounded pools. **max: 4** is a local starting point, not a universal production setting. Total potential connections equal pool size multiplied by running application instances.
+
+### 3. Make the single-user context explicit
+
+Create **apps/web/lib/demo-context.ts**:
+
+```tsx
+import "server-only";
+
+export const DEMO_CONTEXT = Object.freeze({
+  userId: "00000000-0000-4000-8000-000000000001",
+  workspaceId: "00000000-0000-4000-8000-000000000010",
+});
+```
+
+These are synthetic identifiers matching the disposable seed. They are not credentials and they provide no authorization. Keeping the endpoint local is mandatory until Week02 adds identity and tenant enforcement.
+
+### 4. Replace the in-memory repository
+
+Update **apps/web/lib/projects.ts**:
+
+```tsx
+import "server-only";
+import type { CreateProjectInput, Project } from "@scaleflow/contracts";
+import { db } from "@/lib/db";
+
+type ProjectRow = {
+  id: string;
+  title: string;
+  goal: string;
+  status: string;
+  task_count: number;
+  created_at: Date;
+};
+
+function mapProject(row: ProjectRow): Project {
+  if (row.status !== "draft" && row.status !== "active") {
+    throw new Error("Unexpected project status.");
+  }
+
+  return {
+    id: row.id,
+    title: row.title,
+    goal: row.goal,
+    status: row.status,
+    taskCount: row.task_count,
+    createdAt: row.created_at.toISOString(),
+  };
+}
+
+export async function listProjects(workspaceId: string): Promise<readonly Project[]> {
+  const result = await db.query<ProjectRow>({
+    text: `
+      SELECT p.id, p.title, p.goal, p.status, p.created_at,
+             count(t.id)::integer AS task_count
+      FROM scaleflow.projects AS p
+      LEFT JOIN scaleflow.tasks AS t ON t.project_id = p.id
+      WHERE p.workspace_id = $1
+      GROUP BY p.id
+      ORDER BY p.created_at DESC, p.id
+      LIMIT 50
+    `,
+    values: [workspaceId],
+  });
+
+  return result.rows.map(mapProject);
+}
+
+export async function createProject(
+  input: CreateProjectInput,
+  context: Readonly<{ workspaceId: string; userId: string }>,
+): Promise<Project> {
+  const result = await db.query<ProjectRow>({
+    text: `
+      INSERT INTO scaleflow.projects
+        (workspace_id, created_by_user_id, title, goal)
+      VALUES ($1, $2, $3, $4)
+      RETURNING id, title, goal, status, created_at, 0::integer AS task_count
+    `,
+    values: [context.workspaceId, context.userId, input.title, input.goal],
+  });
+
+  const row = result.rows[0];
+  if (!row) throw new Error("Project insert returned no row.");
+  return mapProject(row);
+}
+```
+
+Every dynamic value is bound separately from SQL text. One INSERT is already atomic; do not add a transaction with a checked-out client until a use case contains multiple statements.
+
+### 5. Keep the API contract and swap the adapter
+
+In **apps/web/app/api/projects/route.ts**, import the demo context and pass it to the repository:
+
+```tsx
+import { DEMO_CONTEXT } from "@/lib/demo-context";
+
+// GET success path
+const body = { data: await listProjects(DEMO_CONTEXT.workspaceId) };
+
+// POST success path, after Day05 validation
+const project = await createProject(parsed.value, DEMO_CONTEXT);
+```
+
+Wrap repository calls in a narrow **try/catch**. Return the existing RFC 9457-style problem body with status 500 and the same request ID. Log only a stable event name and request ID—never raw input, SQL, connection values or a database exception:
+
+```tsx
+try {
+  const project = await createProject(parsed.value, DEMO_CONTEXT);
+  return Response.json({ data: project }, {
+    status: 201,
+    headers: { "cache-control": "no-store", "x-request-id": requestId },
+  });
+} catch {
+  console.error("project_create_failed", { requestId });
+  return problem(requestId, 500, "internal",
+    "Internal server error", "The project could not be created.");
+}
+```
+
+Apply the same sanitized failure boundary to GET. Do not change the existing validation/status behavior from Day05.
+
+### 6. Refresh the server-rendered page after creation
+
+Update the existing **ProjectDraftForm** integration, preserving labels, limits and derived validation from Day04:
+
+```tsx
+import { useRouter } from "next/navigation";
+import { createProject, ProjectApiError } from "@/lib/project-api";
+
+type Phase =
+  | { kind: "editing" }
+  | { kind: "invalid" }
+  | { kind: "submitting" }
+  | { kind: "success"; title: string }
+  | { kind: "error"; message: string };
+
+const router = useRouter();
+
+async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+
+  if (!canReview) {
+    setPhase({ kind: "invalid" });
+    return;
+  }
+
+  setPhase({ kind: "submitting" });
+
+  try {
+    const project = await createProject({ title, goal });
+    setDraft(EMPTY_DRAFT);
+    setPhase({ kind: "success", title: project.title });
+    router.refresh();
+  } catch (error) {
+    setPhase({
+      kind: "error",
+      message: error instanceof ProjectApiError
+        ? error.problem.detail
+        : "The project could not be created.",
+    });
+  }
+}
+```
+
+Disable the submit button only while **phase.kind === "submitting"**. Announce success with **role="status"** and failure with **role="alert"**. Do not automatically retry POST because duplicate creation is possible.
+
+Finally, update **apps/web/app/page.tsx** so its Server Component calls:
+
+```tsx
+const projects = await listProjects(DEMO_CONTEXT.workspaceId);
+```
+
+The client receives 201, then **router.refresh()** asks the Server Component for a new representation. The list reads PostgreSQL; the form does not copy server state into local state.
+
+### 7. Record the end-to-end decision
+
+Create **docs/adr/`0007-persistent-project-vertical-slice.md`**:
+
+- **Status:** Accepted for the local Week01 milestone.
+- **Context:** ScaleFlow needs one persistent project-creation outcome without premature services.
+- **Decision:** Next.js modular monolith, explicit Route Handler contract, server-only node-postgres repository, PostgreSQL constraints and confirmed refresh after create.
+- **Consequences:** simple deployment and traceable boundaries; web instances share the database and must respect connection limits.
+- **Known gaps:** no identity, tenant authorization, rate limiting, idempotency or production operations.
+- **Reversal signals:** independent team ownership, incompatible scaling/runtime needs, measured coupling or reliability boundaries.
+- **Evidence:** test matrix, restart persistence, query plan, build result and latency baseline.
+
+## Human responsibilities
+
+- Approve the dependency and lockfile changes.
+- Apply migrations and manage local database configuration personally; never share credentials with the agent.
+- Review the full data path and verify the browser is not given server configuration.
+- Decide whether Week01 review-gate evidence genuinely passes; lesson publication alone does not prove the code was implemented.
+- Inspect SQL plans, pool settings and failure responses.
+- Keep the endpoint local until authentication and tenant authorization are complete.
+- Explicitly approve deployment, destructive operations, migrations against shared data and production access.
+
+## Exact safe prompt for Codex or Claude
+
+Copy this prompt exactly:
+
+```
+Implement ScaleFlow Day07: the persistent project-creation vertical slice and its architecture decision record.
+
+Allowed edits:
+- apps/web/package.json
+- pnpm-lock.yaml
+- apps/web/lib/db.ts
+- apps/web/lib/demo-context.ts
+- apps/web/lib/projects.ts
+- apps/web/lib/project-api.ts
+- apps/web/app/api/projects/route.ts
+- apps/web/components/project-draft-form.tsx
+- apps/web/app/page.tsx
+- docs/adr/0007-persistent-project-vertical-slice.md
+
+Requirements:
+- Preserve the Day05 HTTP request, success and problem contracts.
+- Replace only the in-memory projects adapter with server-only node-postgres queries.
+- Use one bounded pool and parameterized SQL.
+- Use only the synthetic Day06 demo user/workspace IDs; make clear they are not authorization.
+- Connect the existing accessible form to the typed client, disable during submission, announce success/failure and refresh the Server Component list.
+- Sanitize 500 responses and logs; keep x-request-id.
+- Add pg and @types/pg only after explicit human dependency approval.
+- Document evidence, gaps, consequences and reversal signals in ADR-0007.
+
+Prohibited:
+- Do not read, request, print or modify database credentials, connection strings, secrets or environment files.
+- Do not connect to any database or run/apply/revert migrations.
+- Do not add authentication, row-level security, CORS, Redis, queues, ORM, service extraction, retries, idempotency or unrelated refactoring.
+- Do not access the network, run git commands, deploy, delete data or perform destructive actions.
+
+First inspect the allowed source files and propose a concise end-to-end diff. Wait for explicit human approval before editing. Request separate human approval for the dependency command. After edits, run only offline type-check/build/unit checks that do not require database access. Report exact results and remaining human-run integration checks. Treat generated code as untrusted and stop if scope would broaden.
+```
+
+## Agent permissions and verification
+
+### Allowed without further approval
+
+- Read repository source files, excluding environment/secret files.
+- Propose changes to the listed paths.
+- After approval, edit only those paths.
+- Run existing offline, non-destructive checks that do not connect to a database.
+
+### Requires explicit human approval
+
+- Dependency installation or lockfile mutation.
+- Reading configuration, connecting to PostgreSQL or applying/reverting migrations.
+- Network access or writes outside the allowed paths.
+- Git commit/push, deployment, production credentials or production actions.
+- Any delete, schema change or irreversible operation.
+
+### Human verification sequence
+
+1. Inspect the full diff and lockfile; reject unrelated packages or paths.
+2. Run TypeScript checks and the production build.
+3. Apply the reviewed Day06 migration to a disposable database and seed synthetic demo rows.
+4. Start the app with server-only local configuration; inspect the client bundle to confirm the connection value is absent.
+5. Create a project through the keyboard-accessible form and confirm 201, success announcement and refreshed list.
+6. Restart the application and confirm the project remains.
+7. Run failure and security cases below.
+8. Measure endpoint/database timings and inspect **EXPLAIN (ANALYZE, BUFFERS)** for the list query.
+9. Review ADR-0007 and sign off the Week01 gate only if implementation evidence—not lesson completion—supports it.
+
+## Security and safety risks
+
+- **No authentication:** synthetic IDs are context, not proof of identity. Keep this local and never describe it as multi-tenant secure.
+- **Secret exposure:** database configuration stays server-only, outside Git, prompts, logs, screenshots, browser props and **NEXT_PUBLIC_** variables.
+- **SQL injection:** use bound parameters for every dynamic value; never interpolate title, goal, IDs, ordering or limits from user input.
+- **Error leakage:** return generic 500 problem details and a request ID. Do not return or log raw database errors, SQL, inputs or configuration.
+- **Connection exhaustion:** one bounded pool per process; production capacity must include every instance and operational headroom.
+- **Duplicate POSTs:** disable the button during submission but do not claim idempotency. Do not automatically retry.
+- **CSRF and authorization:** same-origin is not sufficient once cookie authentication exists. Week02 must define identity, tenant checks and CSRF posture.
+- **Migration safety:** agents do not apply or revert schemas. Humans use disposable environments, backups and explicit production approval.
+- **Dependency supply chain:** review exact package/lockfile changes before installation.
+
+<Note>
+
+AI-generated integration code is untrusted. Review every boundary, run the full failure matrix and keep credentials and database execution under human control.
+
+</Note>
+
+## Performance and scalability
+
+### Build now
+
+- One pooled INSERT for create and one bounded aggregate query for refresh.
+- Limit project reads to 50 and use the Day06 workspace/created index.
+- Record p50/p95 request time, database time and rendered refresh time for at least 30 local creates.
+- Inspect the list query plan with representative synthetic rows.
+
+### Scale only after evidence
+
+| Scale | Pressure | Evidence-driven response |
+| --- | --- | --- |
+| One user | Correct persistence and restart behavior | Single app plus PostgreSQL |
+| Hundreds | Pool saturation and slow queries | Tune query/indexes; size pool across instances |
+| Tens of thousands | Pagination, retries and abuse | Cursor pagination, rate limits and stored idempotency keys |
+| Millions | Hot workspaces and regional latency | Read replicas, pooler and partitioning only after measurements |
+| Five million | Failure isolation and independent scaling | Regional/data strategy and service extraction where boundaries justify it |
+
+A pool size of four across one process is four potential connections; across 100 processes it is 400. Autoscaling and connection capacity must be designed together. Redis or microservices do not fix a slow, unbounded query.
+
+## Alternatives and trade-offs
+
+| Choice | Benefit | Cost / decision |
+| --- | --- | --- |
+| Modular monolith—chosen | One deploy and easy local tracing | Shared scaling boundary; extract only with evidence |
+| Raw node-postgres repository—chosen | Visible SQL and small dependency surface | Manual mapping/validation and migration discipline |
+| ORM | Schema tooling and query ergonomics | Abstraction, generated code and dependency cost; evaluate later |
+| Route Handler contract—chosen | Preserves a testable browser/API seam | More transport code than a direct Server Action |
+| Server Action | Tighter Next.js form integration | Different public contract; no reason to replace Day05 today |
+| Confirmed refresh—chosen | UI displays database truth | Extra round trip after create |
+| Optimistic UI | Faster perceived response | Rollback/duplicate complexity; add when latency evidence warrants it |
+| Synchronous INSERT—chosen | Clear creation outcome | Caller waits for database; queue only genuinely asynchronous work |
+
+## Tests
+
+### Success tests
+
+- Valid keyboard submission returns 201 with the Day05 success shape.
+- PostgreSQL contains exactly one matching row with the expected workspace and creator.
+- The form announces success and clears only after confirmed creation.
+- **router.refresh()** causes the server-rendered list to show the project.
+- The project remains after stopping and restarting the application.
+- Type-check, build and all existing tests pass.
+
+### Failure tests
+
+- Empty/short input fails locally and never reaches the API.
+- Valid JSON violating the server contract returns 422.
+- Missing migration/table or unavailable PostgreSQL returns a sanitized 500 problem with request ID.
+- A creator without workspace membership is rejected by the database and exposed only as generic 500.
+- A mocked malformed 201 response is rejected by the typed client.
+- A network failure leaves the draft intact and announces a retryable error; no automatic POST retry occurs.
+
+### Security tests
+
+- Submit **x'); DROP TABLE scaleflow.projects; --** as a title; it is stored as text and no schema changes.
+- Search client JavaScript and rendered payloads for the local connection value; it is absent.
+- Confirm responses/logs contain no SQL, stack, database host, credentials, raw goal or connection details.
+- Confirm the runtime database role cannot CREATE, ALTER or DROP schema objects.
+- Confirm the endpoint is not exposed as production-ready while identity and tenant authorization are missing.
+
+## Reflection questions
+
+1. Which evidence proves this is persistent rather than an in-memory demonstration?
+2. Why can the storage adapter change without changing the HTTP contract?
+3. What is the difference between a synthetic workspace context and authorization?
+4. Which failure would justify idempotency keys before optimistic UI?
+5. What measured condition would justify an ORM, a cache or service extraction?
+
+## Current authoritative documentation
+
+- [Architectural Decision Records](https://adr.github.io/)
+- [node-postgres pooling](https://node-postgres.com/features/pooling)
+- [node-postgres parameterized queries](https://node-postgres.com/features/queries)
+- [node-postgres ESM support](https://node-postgres.com/features/esm)
+- [node-postgres pool sizing](https://node-postgres.com/guides/pool-sizing)
+- [Next.js Route Handlers](https://nextjs.org/docs/app/getting-started/route-handlers)
+- [Next.js environment variables](https://nextjs.org/docs/app/guides/environment-variables)
+- [PostgreSQL EXPLAIN](https://www.postgresql.org/docs/current/using-explain.html)
+- [PostgreSQL transactions](https://www.postgresql.org/docs/current/tutorial-transactions.html)
+- [OWASP SQL Injection Prevention](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html)
+
+## Completion contract
+
+- [x]  Explain the concept in plain language
+- [x]  Draw the relevant Mermaid model
+- [x]  Implement one bounded product increment
+- [x]  Use Codex or Claude with explicit scope and permissions
+- [x]  Test success, failure and security paths
+- [x]  Measure or reason about performance and scale
+- [x]  Record trade-offs and an ADR when the choice is durable
+
+<Section name="practical">
+
+## Architecture review checklist
+
+| Boundary | Evidence required | Failure behavior |
+| --- | --- | --- |
+| Form → client | Valid normalized input only | Accessible local errors |
+| Client → API | Typed request and runtime-checked response | Problem details or generic client failure |
+| API → repository | Runtime validation and demo context | Sanitized 4xx/500 plus request ID |
+| Repository → PostgreSQL | Parameterized SQL and constraints | No partial/corrupt row |
+| Database → page | Bounded query and mapped result | Server error without secret leakage |
+
+## Hands-on exercise
+
+Complete this in 35–45 minutes:
+
+1. **5 minutes:** trace the planned user action and list every boundary/failure.
+2. **15 minutes:** implement the pool, repository and Route Handler adapter swap after approvals.
+3. **8 minutes:** connect the accessible form and confirmed refresh.
+4. **7 minutes:** run restart persistence, failure and security checks.
+5. **5 minutes:** capture latency/query-plan evidence and finish ADR-0007.
+
+**Definition of done:** one form submission is validated, inserted with parameterized SQL, returned through the existing contract, shown by a fresh database read and retained after restart; every failure is safe; the ADR records evidence, gaps and reversal signals.
+
+</Section>

@@ -1,0 +1,615 @@
+---
+title: "TypeScript Monorepo and Toolchain"
+day: 2
+type: video
+order: 1
+videoId: ""
+duration: "35–45 min"
+status: draft
+objectives: [
+    "By the end of this lesson, you can explain why a monorepo is a dependency graph rather than merely one large folder, bootstrap a strict TypeScript pnpm workspace, pin the developer toolchain, create a shared contract package, and verify that the repository fails safely when types, dependency boundaries or install-script policy are violated."
+  ]
+quiz: [
+    {
+      "q": "Which dependency direction is allowed in the ScaleFlow monorepo?",
+      "options": [
+        "Shared packages import application code",
+        "Applications import shared packages, never the reverse",
+        "Every package imports every other",
+        "Only the root package.json imports code"
+      ],
+      "answer": 1,
+      "explain": "Dependency direction is enforced. Shared contracts may be used by apps but must not import app code."
+    },
+    {
+      "q": "Why commit the lockfile?",
+      "options": [
+        "It is generated clutter",
+        "It records the resolved dependency graph so the same commit behaves the same for humans, agents and CI",
+        "It speeds up TypeScript",
+        "It hides secrets"
+      ],
+      "answer": 1,
+      "explain": "The lockfile is part of reproducibility. Pin versions and keep it in git."
+    },
+    {
+      "q": "TypeScript types protect you from untrusted HTTP data at runtime.",
+      "options": [
+        "True, always",
+        "False: types disappear at runtime, so external data still needs runtime validation",
+        "True, if strict is on",
+        "True for JSON only"
+      ],
+      "answer": 1,
+      "explain": "Types are compile-time claims. Data from HTTP, databases, files and AI providers remains untrusted."
+    },
+    {
+      "q": "What is the purpose of the workspace protocol for the local contracts package?",
+      "options": [
+        "It publishes the package",
+        "It guarantees pnpm resolves the local package and never silently substitutes a registry package of the same name",
+        "It disables type checking",
+        "It adds Docker"
+      ],
+      "answer": 1,
+      "explain": "workspace:* links to the local package, preventing dependency confusion with a registry package."
+    },
+    {
+      "q": "Before running pnpm install in the exercise, what must happen?",
+      "options": [
+        "Nothing; agents may install freely",
+        "Explicit human approval and a review of the lockfile diff",
+        "Delete node_modules",
+        "Push to production"
+      ],
+      "answer": 1,
+      "explain": "Installing dependencies changes the supply chain, so it needs human approval and review."
+    }
+  ]
+checklist: [
+    "Root manifests, version pins and the shared strict TypeScript policy are created",
+    "contracts and web workspace packages exist with a one-way dependency",
+    "ADR-0002 records the monorepo trade-offs",
+    "After explicit approval, pnpm install and pnpm verify pass",
+    "You broke one thing on purpose, saw the check fail, restored it and recorded timing evidence"
+  ]
+---
+## Prerequisite Recap
+
+From Day01, ScaleFlow starts as a modular monolith: one deployable application, explicit internal boundaries and external providers behind interfaces. Today we make those boundaries visible in the repository. We are not yet building the Next.js UI, API, database or Python service.
+
+You need:
+
+- Git and a clean working branch.
+- Node.js 24 LTS; the official release page listed 24.21.0 as the latest LTS when this lesson was published.
+- pnpm 12.x installed through a trusted method.
+- The Day01 constraint and ADR documents, if you completed them.
+
+## Mental Model — Repository as an Enforced Graph
+
+A monorepo places related projects in one versioned repository. Its value comes from **explicit package ownership and dependency direction**, not from nesting everything under one root.
+
+- **Workspace:** the set of packages pnpm installs and links together.
+- **Package boundary:** a folder with its own package.json, public exports and responsibilities.
+- **Static type:** a compile-time claim checked before execution. It is not runtime validation.
+- **Toolchain contract:** pinned versions and repeatable commands that make the same commit behave consistently for humans, agents and CI.
+- **Lockfile:** the resolved dependency graph. Commit it; do not treat it as generated clutter.
+
+```mermaid
+flowchart TD
+    R["ScaleFlow repository"] --> W["apps/web"]
+    R --> C["packages/contracts"]
+    R --> T["shared tooling"]
+    W -->|"workspace dependency"| C
+    C -.->|"must not depend on app"| W
+```
+
+The solid arrow is allowed. The dotted reverse arrow is forbidden. Shared packages may be used by applications; they must not import application code.
+
+<Note>
+
+TypeScript reduces certain classes of mistakes, but its types disappear at runtime. Data from HTTP, databases, files and AI providers remains untrusted and will require runtime validation in a later lesson.
+
+</Note>
+
+## Core Explanation
+
+### 1. Why a monorepo for ScaleFlow
+
+ScaleFlow will contain a web application, shared domain contracts, configuration and later a Python AI service. A monorepo gives one reviewable change set, one place for architecture rules and atomic changes across related TypeScript packages.
+
+It does **not** mean:
+
+- every module can import every other module;
+- every package must deploy together forever;
+- JavaScript tooling must manage Python dependencies;
+- a task runner or remote cache is required on Day02.
+
+### 2. Three layers of reproducibility
+
+| Layer | Repository mechanism | What it prevents |
+| --- | --- | --- |
+| Runtime | .nvmrc plus package.json engines | Different Node.js behaviour across machines. |
+| Package manager | Exact packageManager value | Different lockfile and resolution semantics. |
+| Dependencies | Exact direct versions plus committed pnpm-lock.yaml | “Worked yesterday” resolution drift. |
+
+A fourth layer—containers or hermetic build images—can be added when CI and deployment require it. Do not add Docker merely to claim reproducibility before the local contract works.
+
+### 3. Strict TypeScript is a design feedback loop
+
+Enable strict checking from the beginning. It forces unclear nullability, optional values and unsafe assumptions into the open while the codebase is small.
+
+Useful initial checks:
+
+- strict
+- noUncheckedIndexedAccess
+- exactOptionalPropertyTypes
+- forceConsistentCasingInFileNames
+- isolatedModules
+- verbatimModuleSyntax
+
+Stricter settings may surface new errors when TypeScript is upgraded. That is useful evidence, but upgrades should be deliberate and reviewed.
+
+### 4. Formatting is automation, not debate
+
+Use one formatter configuration and one verification command. Humans decide code meaning; the formatter decides whitespace. CI should check formatting without silently rewriting the repository.
+
+## Practical ScaleFlow Increment
+
+### Target tree
+
+```
+scaleflow/
+├── apps/
+│   └── web/
+│       ├── src/toolchain-check.ts
+│       ├── package.json
+│       └── tsconfig.json
+├── packages/
+│   └── contracts/
+│       ├── src/index.ts
+│       ├── package.json
+│       └── tsconfig.json
+├── docs/adr/0002-typescript-workspace.md
+├── .editorconfig
+├── .gitignore
+├── .nvmrc
+├── .prettierignore
+├── .prettierrc.json
+├── package.json
+├── pnpm-workspace.yaml
+├── pnpm-lock.yaml
+└── tsconfig.base.json
+```
+
+### 1. Root package.json
+
+The versions below are intentionally exact, known-good examples. If your trusted installation uses a later compatible release, pin that exact version and regenerate the lockfile in a reviewed change.
+
+```json
+{
+  "name": "scaleflow",
+  "private": true,
+  "packageManager": "pnpm@12.4.1",
+  "engines": {
+    "node": "24.21.0"
+  },
+  "scripts": {
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "verify": "pnpm format:check && pnpm typecheck"
+  },
+  "devDependencies": {
+    "prettier": "3.6.2",
+    "typescript": "6.0.0"
+  }
+}
+```
+
+Why private is mandatory: it prevents accidental publication of the workspace root. The exact packageManager field documents pnpm semantics. The recursive command uses package-local scripts without requiring Nx or Turborepo.
+
+### 2. pnpm-workspace.yaml
+
+pnpm 12 reads workspace membership and project settings from this root file.
+
+```yaml
+packages:
+  - "apps/*"
+  - "packages/*"
+
+saveExact: true
+strictDepBuilds: true
+minimumReleaseAge: 1440
+allowBuilds: {}
+```
+
+Security intent:
+
+- New dependencies are not adopted in their first 24 hours by default.
+- Dependency install scripts fail until explicitly reviewed and allow-listed.
+- Never set dangerouslyAllowAllBuilds to true for convenience.
+- Registry credentials belong in a trusted user or CI configuration, never in this committed file.
+
+### 3. Node and editor pins
+
+.nvmrc:
+
+```
+24.21.0
+```
+
+.editorconfig:
+
+```
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = true
+```
+
+.prettierrc.json:
+
+```json
+{
+  "semi": true,
+  "singleQuote": true,
+  "trailingComma": "all"
+}
+```
+
+.prettierignore:
+
+```
+node_modules
+.next
+dist
+coverage
+*.tsbuildinfo
+pnpm-lock.yaml
+```
+
+.gitignore:
+
+```
+node_modules/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+```
+
+The lockfile is deliberately **not** ignored.
+
+### 4. Shared TypeScript policy
+
+tsconfig.base.json:
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  }
+}
+```
+
+skipLibCheck speeds validation of external declaration files; it does not weaken checking of ScaleFlow source code. Reconsider it if a dependency's broken declarations hide a material integration risk.
+
+### 5. Shared contracts package
+
+packages/contracts/package.json:
+
+```json
+{
+  "name": "@scaleflow/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}
+```
+
+packages/contracts/tsconfig.json:
+
+```json
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts"]
+}
+```
+
+packages/contracts/src/index.ts:
+
+```tsx
+export type GoalDraft = Readonly<{
+  title: string;
+  outcome: string;
+  dueDate?: string;
+}>;
+
+export type PlanDraft = Readonly<{
+  goal: GoalDraft;
+  tasks: readonly Readonly<{ title: string; done: boolean }>[];
+  requiresHumanApproval: true;
+}>;
+```
+
+These are compile-time contracts only. Do not cast untrusted JSON to PlanDraft and call it validated.
+
+### 6. Web workspace placeholder
+
+apps/web/package.json:
+
+```json
+{
+  "name": "@scaleflow/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@scaleflow/contracts": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}
+```
+
+apps/web/tsconfig.json:
+
+```json
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts"]
+}
+```
+
+apps/web/src/toolchain-check.ts:
+
+```tsx
+import type { GoalDraft } from '@scaleflow/contracts';
+
+const firstGoal = {
+  title: 'Ship the first ScaleFlow slice',
+  outcome: 'A user can create and review one project',
+} satisfies GoalDraft;
+
+export function describeGoal(goal: GoalDraft): string {
+  return `${goal.title}: ${goal.outcome}`;
+}
+
+void describeGoal(firstGoal);
+```
+
+The workspace protocol guarantees that pnpm resolves the local contracts package. It will not silently substitute a registry package with the same name.
+
+### 7. Bootstrap and verify
+
+Run these commands yourself only after reviewing every file and confirming the pinned versions:
+
+```bash
+node --version
+pnpm --version
+pnpm install
+pnpm verify
+pnpm --filter @scaleflow/web typecheck
+```
+
+Commit pnpm-lock.yaml with the source files. In CI, use pnpm install --frozen-lockfile so a manifest/lockfile mismatch fails instead of being repaired silently.
+
+## Architecture Decision Record
+
+Create docs/adr/`0002-typescript-workspace.md`:
+
+```markdown
+# ADR-0002: Use a pnpm TypeScript workspace
+
+Status: Accepted
+Date: 2026-09-19
+
+## Context
+ScaleFlow needs a web application, shared contracts and common tooling. One small team owns the first vertical slice. Reproducible installs and explicit dependency direction matter more than independent repositories.
+
+## Decision
+Use one Git repository with pnpm workspaces. Keep applications under apps/* and reusable TypeScript packages under packages/*. Enable strict TypeScript and exact direct versions. Commit the lockfile. Begin with pnpm recursive scripts; add a task orchestrator only after measured build pressure.
+
+## Consequences
+Positive: atomic cross-package changes, one review boundary, local package guarantees and shared policy.
+Negative: repository-wide CI and permissions require discipline; careless imports can create coupling.
+Revisit when: teams need genuinely independent access or release lifecycles, repository operations become a measured bottleneck, or regulatory isolation requires separate controls.
+```
+
+## Human + AI Coding-Agent Workflow
+
+### Human responsibilities
+
+- Confirm Node.js and pnpm pins against trusted official sources.
+- Decide allowed package boundaries and name the owner of each package.
+- Review every dependency and any request to run install scripts.
+- Run networked installation only after reviewing manifests.
+- Inspect the generated lockfile and final diff before committing.
+- Decide whether the ADR reflects the organisation's real release and access needs.
+
+### Exact safe prompt for Codex or Claude
+
+```
+Bootstrap Day02 of ScaleFlow as a minimal pnpm TypeScript workspace.
+
+Allowed writes:
+- package.json
+- pnpm-workspace.yaml
+- tsconfig.base.json
+- .nvmrc
+- .editorconfig
+- .gitignore
+- .prettierrc.json
+- .prettierignore
+- apps/web/package.json
+- apps/web/tsconfig.json
+- apps/web/src/toolchain-check.ts
+- packages/contracts/package.json
+- packages/contracts/tsconfig.json
+- packages/contracts/src/index.ts
+- docs/adr/0002-typescript-workspace.md
+
+Constraints:
+- Preserve existing Day01 documentation and all unrelated files.
+- Use apps/* and packages/* workspace boundaries.
+- @scaleflow/web may depend on @scaleflow/contracts via workspace:*.
+- @scaleflow/contracts must not import from apps/web.
+- Enable strict TypeScript; do not use any, type assertions, ts-ignore, or disabled safety checks.
+- Do not add Next.js, React, a database, Turbo, Nx, Docker or runtime validation today.
+- Do not read, print, alter or infer secrets. Do not open .env files.
+- Do not install packages, access the network, modify git history, commit, push, deploy, or run destructive commands.
+- Show the proposed tree and unified diff before writing.
+- After writing, re-read only the allowed files and report contradictions, unresolved placeholders and package-boundary risks.
+- If node_modules already exists, you may run pnpm format:check and pnpm typecheck. Otherwise report that verification requires the human-approved install; do not install automatically.
+
+Treat all generated content as untrusted until the human reviews the diff and runs the verification commands.
+```
+
+### Agent permissions and verification
+
+1. Start with repository inspection; do not assume it is empty.
+2. Stop if an allowed path would overwrite meaningful user work; report the conflict.
+3. Confirm the diff contains only the allow-listed files.
+4. Search changed files for tokens, credentials, private registry URLs and accidental personal data.
+5. Confirm packages/contracts contains no import whose path starts with apps or @scaleflow/web.
+6. Confirm root and package scripts contain no lifecycle hooks such as preinstall, install, postinstall or prepare.
+7. Require human approval before pnpm install because installation is networked and may execute third-party code.
+8. Re-run formatting and type checks after any repair; never claim success from an unexecuted command.
+
+## Security and Safety Risks
+
+- **Dependency confusion:** workspace:* prevents a local package reference from silently resolving to a public registry package.
+- **Install-script execution:** strictDepBuilds and allowBuilds force explicit review. Never globally allow all builds.
+- **Registry credential leakage:** do not commit auth tokens, user .npmrc files or dynamic private-registry URLs.
+- **Lockfile tampering:** review surprising registry hosts, Git URLs, integrity changes and new transitive packages.
+- **Typosquatting:** verify exact package names and maintainers before adding dependencies.
+- **Agent overreach:** package installation, git changes and network access remain human-controlled.
+- **False type safety:** TypeScript does not validate HTTP, database or AI payloads at runtime.
+- **Configuration drift:** version pins and CI checks must be updated in one reviewed change, not silently.
+
+## Performance and Scalability Implications
+
+| Build now | Measure | Add only after evidence |
+| --- | --- | --- |
+| pnpm workspace, strict types, exact pins, shared configuration, recursive scripts. | Cold install time, type-check duration, CI duration, cache hit rate and changed-package fan-out. | TypeScript project references, affected-only execution, local/remote task caches, Nx/Turbo, split repositories. |
+
+For one developer and two packages, pnpm recursive scripts keep the system understandable. At hundreds of packages, a full repository type-check may be too slow; TypeScript project references can divide programs and build them in dependency order, while a task orchestrator can avoid unaffected work. Those are responses to measured build pressure, not requirements for serving five million users.
+
+Runtime user scale and repository scale are different. A monorepo does not make the application faster or slower in production. It changes developer coordination, build performance and change safety.
+
+## Alternatives and Trade-offs
+
+- **Single package:** less configuration now, but no enforceable contract boundary between the web app and shared domain types.
+- **pnpm workspace:** efficient local linking and explicit workspace protocol, with another tool for contributors to learn.
+- **npm or Yarn workspaces:** valid alternatives. Consistency and a committed lockfile matter more than brand; pnpm is selected for its workspace guarantees and install-policy controls.
+- **Nx or Turborepo now:** adds caching and graph-aware execution, but also configuration and supply-chain surface before build time is a problem.
+- **Polyrepo:** stronger repository-level isolation and independent permissions, but cross-cutting changes, discovery and version coordination become harder for one team.
+- **One shared tsconfig:** low duplication, but package-specific environments must still override deliberately; DOM types should not leak into future server-only packages without review.
+- **Shared TypeScript types:** excellent compile-time feedback inside this repository, but not a wire-format contract and not a substitute for runtime schemas.
+
+## Tests and Acceptance Criteria
+
+### Success path
+
+- [ ]  node --version matches .nvmrc and package.json engines.
+- [ ]  pnpm --version matches packageManager.
+- [ ]  pnpm install produces or preserves a committed pnpm-lock.yaml.
+- [ ]  pnpm verify exits successfully.
+- [ ]  @scaleflow/web resolves @scaleflow/contracts locally.
+- [ ]  A clean checkout can run pnpm install --frozen-lockfile and pnpm verify.
+
+### Failure path
+
+- [ ]  Change outcome to a number in firstGoal; typecheck must fail.
+- [ ]  Add an unknown field to a GoalDraft value; the satisfies check must fail.
+- [ ]  Remove packages/contracts from workspace membership; installation or local resolution must fail.
+- [ ]  Change a manifest without updating the lockfile; frozen installation must fail.
+- [ ]  Add a package with an unreviewed install script; dependency installation must fail under strict policy.
+
+### Security checks
+
+- [ ]  No .env file, token or private-registry credential is tracked.
+- [ ]  No lifecycle script was added to a ScaleFlow package.
+- [ ]  allowBuilds contains no wildcard and dangerouslyAllowAllBuilds is absent.
+- [ ]  The lockfile contains only expected registries and reviewed Git sources.
+- [ ]  The contracts package does not depend on the web application.
+- [ ]  The agent changed only approved files and did not run an install.
+
+### Measurable completion
+
+Record:
+
+- clean install duration;
+- warm install duration;
+- full type-check duration;
+- number of workspace packages;
+- exact Node.js, pnpm and TypeScript versions.
+
+These establish a baseline. Optimisation without a baseline is guesswork.
+
+## Reflection Questions
+
+1. Which dependency direction would create the most dangerous coupling in ScaleFlow?
+2. What does the lockfile guarantee, and what security risks does it not remove?
+3. Why can a TypeScript value still be unsafe at runtime?
+4. At what measured type-check duration would you add project references or a task runner?
+5. Which future package should not inherit DOM types from the base configuration?
+6. What organisational change—not user count—could justify splitting repositories?
+
+## Authoritative Material
+
+- [TypeScript Documentation](https://www.typescriptlang.org/docs/) — language and configuration entry point.
+- [TypeScript strict option](https://www.typescriptlang.org/tsconfig/strict.html) — stronger compile-time correctness guarantees and upgrade implications.
+- [TypeScript Project References](https://www.typescriptlang.org/docs/handbook/project-references.html) — package-scale build ordering and incremental checking when later justified.
+- [pnpm Workspaces](https://pnpm.io/workspaces) — pnpm-workspace.yaml and workspace: dependency semantics.
+- [pnpm Build Settings](https://pnpm.io/settings/build) — strict dependency builds and explicit allowBuilds policy.
+- [Node.js Release Status](https://nodejs.org/en/about/previous-releases) — supported releases and the recommendation to use LTS for production applications.
+
+## Day02 Completion Check
+
+- [ ]  I can explain repository boundaries and dependency direction.
+- [ ]  I created the pnpm workspace and shared TypeScript policy.
+- [ ]  I pinned the runtime, package manager and direct tooling versions.
+- [ ]  I reviewed install-script and credential risks.
+- [ ]  I ran success, failure and security checks.
+- [ ]  I recorded ADR-0002 and baseline timings.
+
+<Section name="practical">
+
+## Hands-on Exercise — 35 to 45 Minutes
+
+1. **5 minutes:** inspect the repository and compare it with the target tree.
+2. **12 minutes:** create the root manifests, version pins and shared TypeScript policy.
+3. **8 minutes:** add contracts and web workspace packages with one-way dependency.
+4. **5 minutes:** write ADR-0002 and review the trade-offs.
+5. **8 minutes:** after explicit human approval, install and run pnpm verify.
+6. **5 minutes:** perform one failure test, restore the code and record timing evidence.
+
+</Section>

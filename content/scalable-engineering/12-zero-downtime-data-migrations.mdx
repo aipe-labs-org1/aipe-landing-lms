@@ -147,7 +147,7 @@ Do not combine expand, backfill, validation, `NOT NULL`, and drop into one trans
 
 Release A writes both representations in the **same database transaction** and reads the new value with a fallback to the old one:
 
-```ts
+```tsx
 type LegacyStatus = "todo" | "doing" | "done";
 type TaskStatusV2 = "pending" | "in_progress" | "completed" | "cancelled";
 
@@ -255,7 +255,7 @@ Only then schedule a separate migration to drop the old column and helper constr
 
 Create one reviewed package:
 
-```txt
+```
 db/migrations/0038a_expand_task_status_v2.sql
 db/migrations/0038b_validate_task_status_v2.sql
 scripts/backfill-task-status-v2.ts
@@ -282,7 +282,7 @@ The backfill script must accept batch size, sleep interval, maximum runtime, and
 
 ## Exact safe Codex or Claude prompt
 
-```txt
+```
 Implement only the Day38 ScaleFlow task-status expand-and-contract package.
 
 Scope:
@@ -396,11 +396,11 @@ Checked 25 October 2026:
 - [PostgreSQL — Transaction Isolation](https://www.postgresql.org/docs/current/transaction-iso.html)
 - [PostgreSQL — UPDATE](https://www.postgresql.org/docs/current/sql-update.html)
 
-&lt;Note>
+<Note>
 
 **Definition of done:** old and new binaries remain compatible during expansion, the restartable backfill completes without violating SLO or tenant isolation, constraints validate from measured evidence, and destructive cleanup remains blocked behind a separate human-approved contract step.
 
-&lt;/Note>
+</Note>
 
 <Section name="practical">
 

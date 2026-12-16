@@ -1,0 +1,407 @@
+---
+title: "Infrastructure as Code"
+day: 11
+type: video
+order: 2
+videoId: ""
+duration: "30–45 min"
+summary: "infrastructure becomes a controlled change system when desired state, review evidence, policy, and execution are all versioned."
+status: draft
+objectives: [
+    "By the end, you can structure a minimal ScaleFlow production environment as small Terraform modules, produce a reviewable plan without deploying it, protect state and credentials, and define policy gates that stop unsafe infrastructure changes."
+  ]
+quiz: [
+    {
+      "q": "Why is Infrastructure as Code treated as an 'executable change request'?",
+      "options": [
+        "It is written in YAML",
+        "Configuration declares intent, a plan shows the diff, policy and humans review it, then apply executes the approved plan",
+        "It replaces approvals",
+        "It runs on every commit"
+      ],
+      "answer": 1,
+      "explain": "Declare, plan, policy and review, apply with short-lived credentials, then record state."
+    },
+    {
+      "q": "Why must Terraform state be protected like sensitive production data?",
+      "options": [
+        "It is large",
+        "It records resource identity and can contain sensitive values",
+        "It is slow",
+        "It is public by default"
+      ],
+      "answer": 1,
+      "explain": "Use remote state with access control and encryption, and never commit state or plan artifacts."
+    },
+    {
+      "q": "How should container images be referenced in the root composition?",
+      "options": [
+        "By the latest tag",
+        "By immutable digest, validated before use",
+        "By branch name",
+        "By name only"
+      ],
+      "answer": 1,
+      "explain": "A tag can move; a digest identifies exact bytes. The exercise validates digests with synthetic identifiers."
+    },
+    {
+      "q": "What can the exercise run?",
+      "options": [
+        "terraform apply",
+        "Only approved offline checks: validation and policy tests with an allowed and a denied fixture for each policy",
+        "Production plans",
+        "Cloud logins"
+      ],
+      "answer": 1,
+      "explain": "Do not authenticate or initialise remotely, and do not deploy."
+    },
+    {
+      "q": "What does a plan policy do?",
+      "options": [
+        "Formats code",
+        "Automatically denies unacceptable diffs (for example public storage or broad permissions) before a human approves",
+        "Applies the plan",
+        "Writes state"
+      ],
+      "answer": 1,
+      "explain": "Write five plan policies and one allowed plus one denied fixture for each."
+    }
+  ]
+checklist: [
+    "The directory structure exists and each module's ownership and non-goals are documented",
+    "The root composition and immutable-digest validation use synthetic identifiers",
+    "Remote-state requirements and .gitignore are in place; you did not authenticate or initialise remotely",
+    "Five plan policies each have one allowed and one denied fixture",
+    "Only approved offline checks ran and their output is recorded",
+    "ADR-0036 covers module boundaries, state security, credentials, policy gates, approvals, rollback and future options; nothing was deployed"
+  ]
+---
+## Prerequisite recap
+
+- ScaleFlow currently favors a modular monolith on managed containers, managed PostgreSQL, private object storage, Redis only where justified, and bounded background workers.
+- Day34 chose compute from workload shape and operational capacity—not projected user count.
+- Day35 converted demand, safe utilization, failure reserve, SLOs, and spend into an evidence-based capacity model.
+- Today turns those reviewed decisions into reproducible configuration. It does **not** deploy production.
+
+## Mental model: an executable change request
+
+Infrastructure as Code is more than resource creation scripts. Treat every infrastructure change as an executable change request:
+
+1. **Configuration** declares the intended architecture.
+2. **Plan** shows the proposed difference from recorded state.
+3. **Policy and human review** decide whether that difference is acceptable.
+4. **Apply** uses short-lived credentials to execute the approved plan.
+5. **State** records resource identity and must be protected like sensitive production data.
+
+```mermaid
+flowchart LR
+    A["Versioned configuration"] --> B["Format, validate, test"]
+    B --> C["Saved plan"]
+    C --> D["Policy + human approval"]
+    D --> E["Apply with locked state"]
+    E -. "observed drift" .-> A
+```
+
+## Core explanation
+
+### 1. Separate composition from reusable modules
+
+The **root module** represents one deployable environment. It configures providers and state, composes child modules, and supplies environment-specific values. Child modules group resources that change together behind narrow inputs and outputs.
+
+For ScaleFlow, begin with four provider-specific implementation modules:
+
+| Module | Owns now | Must not expose |
+| --- | --- | --- |
+| `network` | Network, private subnets/endpoints, controlled ingress and egress | Unrestricted management access |
+| `data` | Managed PostgreSQL, backups, private connectivity, encryption settings | Passwords or complete connection strings |
+| `runtime` | Web/API and worker containers, identities, health checks, scaling bounds | Application secrets or mutable image tags |
+| `storage` | Private object storage, retention/lifecycle, workload identity access | Public write access or long-lived access keys |
+
+Do not create a module for every individual resource. A useful module raises the abstraction level and owns a coherent lifecycle. Provider configuration belongs in the root; child modules declare provider requirements and receive configured providers from the caller.
+
+### 2. Keep environment boundaries explicit
+
+Use a separate root and state boundary for production because it needs distinct credentials, access control, policy, approvals, and blast radius. Do not use CLI workspaces as the only isolation mechanism for environments requiring separate credentials or controls.
+
+```
+infra/
+  modules/{network,data,runtime,storage}/
+  environments/production/
+    backend.tf
+    providers.tf
+    main.tf
+    variables.tf
+    outputs.tf
+  tests/
+  policy/
+```
+
+Pin Terraform and provider constraints, commit `.terraform.lock.hcl`, and use immutable container image digests. Backend credentials and resource secrets come from workload identity or an approved secret manager—never from committed `.tfvars`, command history, prompts, plan files shared in chat, or outputs.
+
+### 3. Plan is evidence, not approval
+
+`terraform validate` proves syntax and internal consistency; it does not prove that the architecture is safe or appropriate. A plan is a proposed diff, not a harmless preview: plan files can contain sensitive values, and an apply may create, replace, or destroy resources.
+
+A production pipeline should:
+
+- run canonical formatting, initialization without backend access where possible, validation, static security checks, and module tests;
+- create a plan with least-privilege, short-lived identity;
+- show counts of create/update/replace/destroy and surface sensitive changes without publishing secrets;
+- evaluate plan policy;
+- require an authorized human to approve destructive, replacement, privilege, public-access, retention, or cost-impacting changes;
+- apply the exact reviewed plan once, with state locking and an auditable identity.
+
+Never run `apply -auto-approve` from an untrusted pull request. Never use `-lock=false` to bypass a production lock.
+
+### 4. State is a security boundary
+
+Terraform state maps declared resource addresses to real infrastructure. It may contain identifiers and sensitive values even when an output is marked `sensitive`. Use an encrypted remote backend with versioning, locking, restricted access, audit logs, recovery procedures, and separate production permissions. Do not commit state or plan artifacts.
+
+Share only deliberately selected outputs. Broad `terraform_remote_state` access can reveal the full state snapshot even if a consumer reads one output, so prefer a purpose-built configuration store or provider data source when trust boundaries differ.
+
+### 5. Policy makes non-negotiables executable
+
+Begin with a small policy set tied to ScaleFlow's threat model:
+
+- deny public PostgreSQL and public object-storage writes;
+- deny wildcard administrative roles;
+- require encryption, backup retention, ownership/cost tags, and an approved region;
+- require at least two healthy web instances in production unless a documented exception is approved;
+- deny mutable container tags such as `latest`;
+- flag all replacements and destroys for explicit human approval.
+
+Policy reduces repeated review effort; it does not replace architecture or security judgement. Store policy beside the infrastructure and test allowed and denied plans.
+
+## Practical ScaleFlow increment: minimal production root
+
+Create interfaces first. This bounded root composes existing local modules; provider-specific resources remain inside them. It intentionally contains no credentials and performs no deployment.
+
+```hcl
+terraform {
+  required_version = "~> 1.17.0"
+
+  backend "azurerm" {}
+
+  required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
+    }
+  }
+}
+
+provider "azurerm" {
+  features {}
+  subscription_id = var.subscription_id
+}
+
+module "network" {
+  source      = "../../modules/network"
+  environment = "production"
+  region      = var.region
+  tags        = local.required_tags
+}
+
+module "data" {
+  source              = "../../modules/data"
+  environment         = "production"
+  subnet_id           = module.network.data_subnet_id
+  public_access       = false
+  backup_retention_days = 14
+  tags                = local.required_tags
+}
+
+module "storage" {
+  source        = "../../modules/storage"
+  environment   = "production"
+  public_write  = false
+  tags          = local.required_tags
+}
+
+module "runtime" {
+  source          = "../../modules/runtime"
+  environment     = "production"
+  subnet_id       = module.network.runtime_subnet_id
+  image_digest    = var.image_digest
+  min_web_replicas = 2
+  max_web_replicas = 20
+  database_host   = module.data.private_host
+  storage_id      = module.storage.id
+  tags            = local.required_tags
+}
+```
+
+Add input validation at the boundary:
+
+```hcl
+variable "image_digest" {
+  type        = string
+  description = "Approved immutable OCI image digest."
+
+  validation {
+    condition     = can(regex("^sha256:[0-9a-f]{64}$", var.image_digest))
+    error_message = "image_digest must be an immutable sha256 digest."
+  }
+}
+
+locals {
+  required_tags = {
+    application = "scaleflow"
+    environment = "production"
+    owner       = "platform"
+    managed_by  = "terraform"
+  }
+}
+```
+
+The backend block is partial by design. Supply non-secret backend coordinates in the trusted pipeline and authenticate with workload identity. Bootstrap the backend in a separately reviewed step; Terraform cannot safely depend on state storage that it has not yet created.
+
+### Build now vs future option
+
+**Build now:** module contracts, one production root, remote-state design, version constraints and lock file, format/validate/test checks, a saved-plan review workflow, five baseline policies, and ADR-0036.
+
+**Future scaling options—not today's build:** multiple regions, active-active databases, organization-wide module registries, HCP Terraform/Enterprise, automatic drift remediation, cross-account landing zones, and commitment purchasing. Add them only when governance, team boundaries, recovery objectives, or measured scale justify them.
+
+## Human responsibilities
+
+- Architecture chooses ownership boundaries, region, SLO, recovery objectives, and approved services.
+- Platform engineers review resource lifecycles, provider upgrades, state moves, imports, and dependency ordering.
+- Security approves identity, network exposure, encryption, secret flow, and policy exceptions.
+- Finance validates plan cost estimates and ownership tags.
+- An authorized human approves any apply, destroy, replacement, privilege expansion, public exposure, or production exception.
+
+## Exact safe Codex or Claude prompt
+
+```
+Implement only the Day36 Terraform skeleton for ScaleFlow.
+
+Scope:
+- Create infra/modules/{network,data,runtime,storage} with documented inputs, outputs, provider requirements, and the smallest provider-specific resources needed by the existing architecture decision.
+- Create infra/environments/production with partial remote-backend configuration, pinned Terraform/provider constraints, immutable image-digest validation, required tags, and module composition.
+- Add offline checks, module tests with mocked providers where supported, baseline plan-policy tests, .gitignore rules, README, and docs/adr/0036-infrastructure-as-code.md.
+- Do not modify application code, database schemas, CI secrets, cloud resources, DNS, or production settings.
+
+Safety and permissions:
+- Treat generated code as untrusted until every file and plan is reviewed and tests pass.
+- Read only relevant repository files. Do not read .env files, credentials, tokens, local/remote state, plan artifacts, billing exports, or customer data.
+- Use synthetic identifiers only. Do not place secrets, credentials, state, or real tenant data in code, prompts, outputs, logs, fixtures, or documentation.
+- Do not authenticate to a cloud, run terraform apply/destroy/import/state commands, force-unlock state, bypass locks, or make network calls.
+- Stop and ask for explicit human approval before provider download, remote init, plan using real credentials, destructive or production action, privilege expansion, or scope change.
+
+Workflow:
+1. Inspect the existing architecture decisions and propose the exact file list, module boundaries, and assumptions before editing.
+2. Keep changes small and reversible; pin versions and explain every public output.
+3. Run only approved offline format, validation, static, and mocked tests.
+4. Return the diff, commands and results, unresolved assumptions, policy findings, potential replacements/destroys, and rollback steps. Never claim deployment or security approval.
+```
+
+## Agent permissions and verification
+
+**Allowed:** inspect relevant architecture and source files; create files under `infra/` and ADR-0036; run offline formatting, validation, lint, static security checks, and mocked tests after showing the command.
+
+**Denied:** secrets or `.env`; cloud login; network/provider download without approval; state or plan artifact reads; real plan/apply/destroy/import; force unlock; DNS; production; billing; privilege changes; broad refactors.
+
+Human verification sequence:
+
+1. Review every changed file, module input/output, provider and Terraform constraint, and lock-file diff.
+2. Confirm `.gitignore` excludes state, plan files, crash logs, override files, and local variable files while retaining example files.
+3. Run format, validate, lint, static security scans, and mocked tests in an isolated environment.
+4. Inspect a redacted, saved plan from a non-production sandbox; count creates, updates, replacements, and destroys.
+5. Run policy tests with both allowed and deliberately denied fixtures.
+6. Verify state encryption, locking, versioning, recovery, audit access, and workload identity before any real plan.
+7. Require named human approval before the exact reviewed plan can be applied.
+
+## Security and safety risks
+
+- **State/plan leakage:** both may contain secrets or sensitive identifiers; encrypt, restrict, redact, expire, and never paste them into AI prompts.
+- **Credential theft:** use short-lived federated workload identity, never static cloud keys in CI variables or Terraform files.
+- **Supply-chain compromise:** pin provider sources and constraints, review `.terraform.lock.hcl`, and restrict mirrors/egress.
+- **Privilege escalation:** reject wildcard roles and review changes to identities separately.
+- **Public exposure:** make database and storage privacy explicit, then enforce it in policy.
+- **Destructive drift repair:** automatic remediation can amplify a bad configuration; alert first and require approval.
+- **Concurrent writers:** retain backend locking; never bypass a lock to make a pipeline green.
+
+## Performance and scalability: one user to five million
+
+- **1 user:** a local or sandbox root can be minimal; do not imitate production cost or redundancy.
+- **10K:** one production root, managed services, two web replicas, bounded autoscaling, and remote state are understandable and sufficient.
+- **100K:** split state only along ownership/blast-radius boundaries; parallel plans and smaller graphs may improve delivery, but cross-state dependencies increase coordination.
+- **5M:** use multiple accounts/subscriptions and regions only with explicit service ownership, SLO/RTO/RPO, tenant-placement, quota, and failure-domain evidence. IaC execution throughput is rarely the application bottleneck; unsafe blast radius is the dominant concern.
+
+Module design should remain stable while resource counts scale through bounded inputs. Measure plan duration, apply duration, state size, provider API throttling, drift age, policy failures, and rollback time.
+
+## Alternatives and trade-offs
+
+- **Console/manual provisioning:** fast for discovery; weak auditability and reproducibility. Allow only documented break-glass actions followed by import/reconciliation.
+- **One root module:** simplest dependency graph; increasing plan time, permissions, and blast radius as ownership grows.
+- **Many small states:** smaller blast radius and faster plans; more cross-state contracts and orchestration.
+- **CLI plus remote backend:** portable and low ceremony; the team owns workflow, policy, and audit integration.
+- **HCP Terraform/Enterprise:** integrated runs, policy, state, and governance; adds platform cost and vendor dependency.
+- **Pulumi/CDK:** general-purpose languages and testing ecosystems; larger language/runtime supply chain and different state/tooling model.
+
+Decision: begin with Terraform CLI, a protected remote backend, four coherent modules, one production root, and CI policy gates. Revisit state decomposition when ownership or blast-radius evidence requires it.
+
+## Tests
+
+### Success tests
+
+- `terraform fmt -check -recursive` reports no changes.
+- `terraform validate` succeeds after an approved offline/provider-cached init.
+- Module tests assert private data/storage defaults, backup retention, required tags, immutable image digest, and bounded replicas.
+- An allowed synthetic plan passes all baseline policies and shows no destroy or replacement.
+
+### Failure tests
+
+- Mutable image tags, missing tags, backup retention below policy, invalid region, or replicas outside bounds fail validation/policy.
+- A synthetic plan containing a replacement or destroy is blocked pending explicit approval.
+- A provider/module version change without an expected lock-file update fails review.
+
+### Security tests
+
+- Public PostgreSQL, public storage writes, wildcard administrative roles, unencrypted resources, and unrestricted management ingress are denied.
+- Secret scanning finds no credentials, state, plan artifacts, private keys, customer identifiers, or real subscription/account IDs.
+- The test job succeeds without production credentials and cannot execute apply, destroy, state mutation, or force unlock.
+
+## Reflection questions
+
+1. Which module or state boundary most reduces ScaleFlow's blast radius today?
+2. Which plan changes must always require a named human approver?
+3. What sensitive material could enter state despite `sensitive = true`?
+4. What evidence would justify splitting the production root later?
+
+## Current authoritative documentation
+
+Checked 23 October 2026:
+
+- [Terraform documentation](https://developer.hashicorp.com/terraform/docs)
+- [Create and structure modules](https://developer.hashicorp.com/terraform/language/modules/develop)
+- [Standard module structure](https://developer.hashicorp.com/terraform/language/modules/develop/structure)
+- [Providers within modules](https://developer.hashicorp.com/terraform/language/modules/develop/providers)
+- [Terraform state](https://developer.hashicorp.com/terraform/language/state)
+- [Remote state and backends](https://developer.hashicorp.com/terraform/language/state/backends)
+- [State locking](https://developer.hashicorp.com/terraform/language/state/locking)
+- [Validate command](https://developer.hashicorp.com/terraform/cli/commands/validate)
+- [Test command and real-infrastructure warning](https://developer.hashicorp.com/terraform/cli/commands/test)
+- [Policy enforcement](https://developer.hashicorp.com/terraform/cloud-docs/policy-enforcement)
+
+<Note>
+
+**Definition of done:** the desired environment is reviewable as code, tests and policy reject unsafe fixtures, state and credentials have explicit protections, a plan can be inspected without exposing secrets, and no infrastructure has been changed without human approval.
+
+</Note>
+
+<Section name="practical">
+
+## Hands-on exercise (20–25 minutes)
+
+1. Create the directory structure and document each module's ownership and non-goals.
+2. Implement the root composition and the immutable-digest validation with synthetic identifiers.
+3. Add remote-state requirements and `.gitignore`; do not authenticate or initialize remotely.
+4. Write five plan policies and one allowed plus one denied fixture for each.
+5. Run only approved offline checks and record their output.
+6. Complete ADR-0036 with module boundaries, state security, credentials, policy gates, plan/apply approval, rollback, and future split triggers.
+7. Submit the diff and evidence for human review. Do not deploy.
+
+**Completion evidence:** reviewed file tree, passing offline checks, allowed/denied policy results, state-threat review, redacted synthetic plan summary, and approved ADR-0036.
+
+</Section>

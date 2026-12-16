@@ -1,0 +1,502 @@
+---
+title: "Multi-Tenancy and RBAC"
+day: 10
+type: video
+order: 1
+videoId: ""
+duration: "35–45 min"
+status: draft
+objectives: [
+    "By the end, you can model a ScaleFlow workspace as a tenant, map authenticated users to workspace roles, and enforce tenant-scoped project access inside a server-only data-access layer. <Note> **Today’s boundary:** authorization answers “may this authenticated subject perform this action on this workspace resource?” Authentication and browser-session defenses already exist. Transactions and ORM choices belong to Day11. </Note>"
+  ]
+quiz: [
+    {
+      "q": "The browser sends a workspaceId in the request. How should ScaleFlow treat it?",
+      "options": [
+        "As proof the user belongs there",
+        "As a selector only: verify current membership from PostgreSQL for the verified subject",
+        "Ignore it",
+        "Trust it if it is a UUID"
+      ],
+      "answer": 1,
+      "explain": "Derive the user from the session, look up membership, then authorise. Never trust a role from a cookie, header or form."
+    },
+    {
+      "q": "What is the default stance of the authorization function?",
+      "options": [
+        "Allow unless listed",
+        "Deny by default, with an explicit allowlist; unknown roles, actions, no membership and database errors deny",
+        "Allow admins everywhere",
+        "Fail open on errors"
+      ],
+      "answer": 1,
+      "explain": "Fail closed."
+    },
+    {
+      "q": "Why must the tenant predicate be in the SQL itself?",
+      "options": [
+        "Parameterization prevents cross-tenant access",
+        "A membership check elsewhere can be bypassed by another path; the data operation must include workspace_id",
+        "It makes queries faster",
+        "SQL requires it"
+      ],
+      "answer": 1,
+      "explain": "Parameterization stops injection, not cross-tenant reads. Same rule for UPDATE and DELETE."
+    },
+    {
+      "q": "For a project in another workspace, which response may be preferable?",
+      "options": [
+        "200 with empty data",
+        "404, when revealing the object exists would leak information",
+        "500",
+        "302 to login"
+      ],
+      "answer": 1,
+      "explain": "Use 404 where existence itself is sensitive; 403 where it is safe to reveal."
+    },
+    {
+      "q": "Hiding the delete button for viewers is…",
+      "options": [
+        "Sufficient",
+        "A UX nicety only; the server must still enforce the permission",
+        "Required by RBAC",
+        "Replaces tests"
+      ],
+      "answer": 1,
+      "explain": "UI hiding is never an authorization control."
+    }
+  ]
+checklist: [
+    "The subject x role x action x resource matrix is written",
+    "The migration was drafted, reviewed and applied only to a disposable database",
+    "Two synthetic users and workspaces with owner, editor and viewer memberships exist",
+    "authorizeWorkspace() and the permission map are implemented, and list, create and one object query require WorkspaceContext",
+    "The full matrix passes, including cross-tenant replay, and every project SQL statement has a workspace_id predicate",
+    "ADR-0010 is written and the diff reviewed (no production migration)"
+  ]
+---
+## Prerequisite recap
+
+- Day08 produces a server-verified immutable subject through `getIdentity()`.
+- Day09 protects the authenticated browser mutation boundary.
+- Projects persist in PostgreSQL behind a repository.
+- Authentication is not authorization: a valid ScaleFlow account must not see every workspace or project.
+
+## Plain-language mental model
+
+Think of a workspace as a locked room:
+
+- Authentication checks the person’s identity at the building entrance.
+- Membership checks whether that person belongs in this room.
+- A role defines which tools they may use inside it.
+- The project query is the final door: it must include the verified room ID every time.
+
+A workspace ID supplied by the browser is only a **selector**, never proof. ScaleFlow derives the user from the verified session, looks up current membership, maps the role to a permitted action, and passes an immutable authorization context to tenant-scoped repository methods. Missing membership or missing permission means deny.
+
+## Authorization flow
+
+```mermaid
+flowchart LR
+    R["Authenticated request"] --> I["Server identity subject"]
+    I --> M["Workspace membership lookup"]
+    S["Workspace selector"] --> M
+    M -->|"No membership"| D["Deny"]
+    M --> P["Role permission check"]
+    P -->|"Not permitted"| D
+    P --> C["Verified tenant context"]
+    C --> Q["Workspace-scoped SQL"]
+    Q --> O["Minimum project DTO"]
+```
+
+## Core explanation
+
+### Tenant isolation and permissions are one decision path
+
+Multi-tenancy shares infrastructure among customers while preserving a hard logical boundary. For ScaleFlow, the first tenant is a workspace. Every tenant-owned row needs a `workspace_id`, and every access decision needs:
+
+1. **Subject:** who is acting, derived from the verified session.
+2. **Tenant:** which workspace is selected, verified against current membership.
+3. **Action:** what operation is requested, such as `project:read` or `project:create`.
+4. **Resource:** the particular project, always constrained by `workspace_id` in SQL.
+
+Role-based access control groups permissions into understandable roles. Start with three:
+
+| Role | Project permissions today | Not implied |
+| --- | --- | --- |
+| viewer | Read | Create, update, delete, membership management |
+| editor | Read, create, update | Delete or membership management |
+| owner | Read, create, update, delete, manage membership | Platform-wide administration |
+
+Roles are not trusted from a cookie, header, form or URL. Read current membership from PostgreSQL for security-sensitive work. UI hiding is helpful UX but never enforcement.
+
+### Deny by default and check every request
+
+The authorization function should have an explicit allowlist. Unknown roles, unknown actions, absent membership and database errors deny access. Each Route Handler, Server Action and data-access operation must enforce the decision; one forgotten path is enough for a breach.
+
+Prefer returning `404` for an inaccessible object when revealing its existence would leak information. Use `403` where the client may safely know the workspace exists but lacks the action. Document the choice and apply it consistently.
+
+### Put the tenant predicate in the query
+
+This is unsafe even after checking membership elsewhere:
+
+```sql
+SELECT id, name, description FROM projects WHERE id = $1;
+```
+
+This is safer because the specific data operation is tenant-scoped:
+
+```sql
+SELECT id, name, description
+FROM projects
+WHERE id = $1 AND workspace_id = $2;
+```
+
+The same rule applies to `UPDATE` and `DELETE`. Parameterization prevents SQL injection; it does not prevent cross-tenant access when the tenant predicate is missing.
+
+## Practical ScaleFlow increment
+
+### Build now
+
+Add `app_users`, `workspaces` and `workspace_memberships`; attach every project to one workspace; create a small permission matrix; derive a verified workspace context from the session subject and membership; make project reads and writes require that context.
+
+Use a disposable local database. The schema examples are a reviewed migration draft, not permission to alter production or delete existing data.
+
+### 1. Add tenant and membership invariants
+
+```sql
+CREATE TABLE app_users (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  auth_subject text NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE workspaces (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 120),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE workspace_memberships (
+  workspace_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  role text NOT NULL CHECK (role IN ('owner', 'editor', 'viewer')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (workspace_id, user_id)
+);
+
+CREATE INDEX workspace_memberships_user_workspace_idx
+  ON workspace_memberships (user_id, workspace_id);
+
+ALTER TABLE projects
+  ADD COLUMN workspace_id uuid REFERENCES workspaces(id);
+
+CREATE INDEX projects_workspace_created_idx
+  ON projects (workspace_id, created_at DESC, id);
+```
+
+For an existing non-empty database, stop here. A human must design and review a backfill that creates the correct workspace, user and owner membership, assigns every existing project, verifies `workspace_id IS NULL` returns zero rows, and only then applies `SET NOT NULL`. Never invent ownership or run an unreviewed migration in production.
+
+For a disposable empty course database, create the synthetic user/workspace/membership, then finish:
+
+```sql
+ALTER TABLE projects ALTER COLUMN workspace_id SET NOT NULL;
+```
+
+### 2. Define a small permission matrix
+
+`apps/web/lib/authorization/permissions.ts`
+
+```tsx
+export type WorkspaceRole = "owner" | "editor" | "viewer";
+export type Action =
+  | "project:read"
+  | "project:create"
+  | "project:update"
+  | "project:delete"
+  | "membership:manage";
+
+const permissions: Record<WorkspaceRole, ReadonlySet<Action>> = {
+  viewer: new Set(["project:read"]),
+  editor: new Set(["project:read", "project:create", "project:update"]),
+  owner: new Set([
+    "project:read",
+    "project:create",
+    "project:update",
+    "project:delete",
+    "membership:manage",
+  ]),
+};
+
+export function can(role: WorkspaceRole, action: Action): boolean {
+  return permissions[role]?.has(action) ?? false;
+}
+```
+
+The optional lookup fails closed if runtime data contains an unknown role. The database check constraint remains the durable safety net.
+
+### 3. Derive a verified workspace context
+
+`apps/web/lib/authorization/workspace-context.ts`
+
+```tsx
+import "server-only";
+import { pool } from "@/lib/db";
+import { can, type Action, type WorkspaceRole } from "./permissions";
+
+export type WorkspaceContext = Readonly<{
+  workspaceId: string;
+  userId: string;
+  role: WorkspaceRole;
+}>;
+
+export async function authorizeWorkspace(
+  authSubject: string,
+  selectedWorkspaceId: string,
+  action: Action,
+): Promise<WorkspaceContext | null> {
+  const result = await pool.query<{
+    workspace_id: string;
+    user_id: string;
+    role: WorkspaceRole;
+  }>(
+    `SELECT m.workspace_id, m.user_id, m.role
+       FROM workspace_memberships m
+       JOIN app_users u ON u.id = m.user_id
+      WHERE u.auth_subject = $1
+        AND m.workspace_id = $2
+      LIMIT 1`,
+    [authSubject, selectedWorkspaceId],
+  );
+
+  const membership = result.rows[0];
+  if (!membership || !can(membership.role, action)) return null;
+  return {
+    workspaceId: membership.workspace_id,
+    userId: membership.user_id,
+    role: membership.role,
+  };
+}
+```
+
+The browser-selected workspace never becomes trusted until this lookup succeeds.
+
+### 4. Require context in repository methods
+
+```tsx
+export async function listProjects(ctx: WorkspaceContext) {
+  const result = await pool.query<ProjectDTO>(
+    `SELECT id, name, description, created_at
+       FROM projects
+      WHERE workspace_id = $1
+      ORDER BY created_at DESC, id DESC
+      LIMIT 100`,
+    [ctx.workspaceId],
+  );
+  return result.rows;
+}
+
+export async function createProject(
+  ctx: WorkspaceContext,
+  input: CreateProjectInput,
+) {
+  const result = await pool.query<ProjectDTO>(
+    `INSERT INTO projects (workspace_id, name, description)
+     VALUES ($1, $2, $3)
+     RETURNING id, name, description, created_at`,
+    [ctx.workspaceId, input.name, input.description],
+  );
+  return result.rows[0];
+}
+```
+
+There is no overload without `WorkspaceContext`. Never take `workspace_id`, `user_id` or `role` from the project payload.
+
+### 5. Enforce the decision at the mutation boundary
+
+After Day09’s trusted-mutation and identity checks:
+
+```tsx
+const workspaceId = request.headers.get("x-workspace-id");
+if (!workspaceId) return problem(400, "Workspace required");
+
+const ctx = await authorizeWorkspace(
+  identity.subject,
+  workspaceId,
+  "project:create",
+);
+if (!ctx) return problem(403, "Forbidden");
+
+const project = await createProject(ctx, validatedInput);
+return Response.json(project, { status: 201 });
+```
+
+The header is only a selector. The server verifies membership and role before the repository receives it. Use an opaque workspace ID, but remember that unguessable IDs are not authorization.
+
+## Human responsibilities
+
+- Define the role/permission matrix and approve who may grant or remove membership.
+- Decide workspace onboarding, last-owner protection, suspension and offboarding rules before production.
+- Review the migration and explicitly map every existing row during backfill.
+- Review every tenant-owned table, cache key, job payload, file path and search index for a tenant key.
+- Approve schema changes, migrations, destructive actions, production tests and deployments.
+- Investigate denied-access telemetry without logging sensitive row data or full session material.
+
+## Exact safe prompt for Codex or Claude
+
+```
+Implement only Day10 tenant-scoped project authorization in the ScaleFlow repository.
+
+Scope: draft a reversible PostgreSQL migration for app_users, workspaces, workspace_memberships and projects.workspace_id; add owner/editor/viewer permissions; add a server-only authorizeWorkspace(authSubject, selectedWorkspaceId, action) lookup; require verified WorkspaceContext in project list/create repository methods and the existing project Route Handler; add focused tests and ADR-0010.
+
+Do not run migrations, backfill data, invent ownership, modify authentication/session/CSRF controls, add an ORM, add PostgreSQL RLS, build invitations, billing, platform-admin access or production infrastructure. Do not request, read or expose secrets, cookies, tokens or .env contents.
+
+Permissions: read the repository; edit only one new migration, authorization modules, project repository/Route Handler, related tests and docs/adr/0010-tenant-scoped-rbac.md; run offline type-check, lint and focused tests with a disposable test database only after human approval. Ask before package installation, lockfile changes, database commands, network access, commit, push, deploy, deletion or any production action.
+
+Requirements: deny by default; derive the subject only from the server-verified session; treat workspace ID as an untrusted selector; verify current membership in PostgreSQL; never accept user ID or role from the request; include workspace_id in every project SELECT/INSERT/UPDATE/DELETE; use parameterized SQL and minimum DTOs; return no cross-tenant existence details; test horizontal and vertical privilege escalation. Treat all generated code as an untrusted draft. Finish with changed files, migration/backfill assumptions, commands/results and a security review checklist. Do not commit, deploy or mutate a non-disposable database.
+```
+
+## Agent permissions and verification
+
+### Allowed without further approval
+
+- Read relevant schema, repository, Route Handler and test files.
+- Draft the bounded code and migration without executing it.
+- Run type-check, lint and pure unit tests that need no secrets or external systems.
+
+### Explicit approval required
+
+- Starting or mutating any database, applying/backfilling/reverting a migration.
+- Package installation, lockfile changes or network access.
+- Reading secret stores, `.env` files, real identities or production data.
+- Commit, push, deploy, destructive actions or production security testing.
+
+### Human verification steps
+
+1. Review the permission matrix against the intended product policy.
+2. Trace every project read/write from HTTP boundary to SQL and confirm a verified `workspaceId` predicate is present.
+3. Confirm subject, user ID and role cannot be overridden by headers, query strings or bodies.
+4. Inspect the migration and verify existing-row ownership before approving any backfill.
+5. Run the two-tenant authorization matrix and inspect both responses and database state.
+6. Review ADR-0010, query plans and denial telemetry before merge.
+
+## Security and safety risks
+
+- **Cross-tenant IDOR:** guessing a project/workspace ID must never bypass membership or the tenant predicate.
+- **Horizontal escalation:** a viewer or same-role user from another workspace must not mutate or read the resource.
+- **Vertical escalation:** a viewer/editor must not supply `role=owner` or call owner-only functions.
+- **Stale authority:** long-lived role claims in cookies can outlive membership changes; use current database membership for sensitive operations.
+- **Missing predicate:** one unscoped query, cache entry, export or background job can leak tenant data.
+- **Unsafe backfill:** incorrect ownership mapping can permanently assign data to the wrong tenant. Stop for human review.
+- **Owner bypass:** PostgreSQL table owners and `BYPASSRLS` roles can bypass RLS if it is added later.
+- **Information leakage:** different responses/timing for foreign resources can reveal existence; use consistent, documented behavior.
+- **Noisy neighbor:** authorization isolates access, not capacity; per-tenant resource limits are a later operational control.
+
+Do not log project contents, session material or raw tokens. Tenant/user identifiers in security audit events should follow the product’s privacy and retention policy.
+
+## Performance and scalability
+
+### One user: build now
+
+- One workspace, one owner membership and indexed tenant-scoped project queries.
+- Capture `EXPLAIN (ANALYZE, BUFFERS)` only on synthetic data in a disposable database.
+
+### Toward 1,000 users
+
+- Index both membership lookup direction and common project listing order.
+- Measure p50/p95/p99 authorization plus query latency and denied-request rate.
+- Cache only if measured; every cache key must include workspace ID and role/membership changes need invalidation.
+
+### 100,000 to 5,000,000 users: future options only
+
+- Carry immutable tenant context through APIs, queues, files, search and analytics.
+- Add PostgreSQL Row-Level Security as defense in depth after designing request-scoped tenant context and ensuring the app role cannot bypass it.
+- Partition or shard by workspace only when size/load evidence justifies it; plan for very large tenants and cross-tenant operations separately.
+- Add per-tenant quotas, fairness controls, audit streams and isolation SLOs.
+- Consider schema-per-tenant or database-per-tenant only for regulatory, scale or contractual isolation needs.
+
+Do not add RLS, distributed policy infrastructure, sharding or tenant caches today.
+
+## Alternatives and trade-offs
+
+| Approach | Benefit | Trade-off | Decision today |
+| --- | --- | --- | --- |
+| Shared schema + scoped DAL + RBAC | Simple, efficient and explicit | Every path must preserve tenant context | Build |
+| PostgreSQL RLS | Database-level default-deny defense | Context, pooling, owner/bypass and policy complexity | Future defense in depth |
+| Schema per tenant | Stronger logical separation | Migration and connection complexity at scale | Not now |
+| Database per tenant | Strong isolation and restore boundary | Highest operational cost | Premium/regulatory future option |
+| ABAC/ReBAC policy engine | Fine-grained contextual/relationship rules | More policy, data and evaluation complexity | Reassess beyond simple roles |
+
+## Tests and acceptance criteria
+
+### Success tests
+
+- Owner can read, create, update and delete projects in their workspace.
+- Editor can read, create and update projects in their workspace.
+- Viewer can list and read only projects in their workspace.
+- Every returned project DTO contains only required fields and comes from the selected verified workspace.
+
+### Failure tests
+
+- Unauthenticated request returns `401` and writes nothing.
+- Authenticated non-member gets `403` for workspace operations.
+- Unknown role/action denies by default.
+- Missing workspace selector returns `400`; malformed IDs never reach unsafe SQL.
+- Database/membership lookup failure fails closed and writes nothing.
+
+### Security tests
+
+- **Cross-tenant replay:** User B cannot read/update/delete User A’s project even with its exact ID.
+- **Role tampering:** body/header/query `role=owner` does not affect the database-derived role.
+- **Workspace tampering:** changing `x-workspace-id` to another tenant produces no rows and no write.
+- **Unscoped repository prevention:** type/tests provide no callable project method without `WorkspaceContext`.
+- **Cache isolation:** if any cache exists, same project key under different workspaces cannot collide.
+- **Revocation:** removing membership immediately prevents the next sensitive request.
+
+## Reflection questions
+
+1. Why is an opaque workspace ID not an authorization control?
+2. Where should a selected workspace become a trusted `WorkspaceContext`?
+3. What happens if membership changes but the role exists only in a long-lived token?
+4. Which future ScaleFlow stores or workflows could lose the tenant boundary?
+
+## Current authoritative documentation
+
+- [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
+- [OWASP Multi-Tenant Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html)
+- [OWASP Authorization Regression Testing](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Regression_Testing_Cheat_Sheet.html)
+- [Next.js Authentication and Data Access Layer guidance](https://nextjs.org/docs/app/guides/authentication)
+- [PostgreSQL constraints](https://www.postgresql.org/docs/current/ddl-constraints.html)
+- [PostgreSQL Row Security Policies](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
+
+## Completion contract
+
+- [x]  Explain the concept in plain language
+- [x]  Draw the relevant Mermaid model
+- [x]  Implement one bounded product increment
+- [x]  Use Codex or Claude with explicit scope and permissions
+- [x]  Test success, failure and security paths
+- [x]  Measure or reason about performance and scale
+- [x]  Record trade-offs and an ADR when the choice is durable
+
+<Note>
+
+Treat AI-generated authorization code and migrations as untrusted drafts. Human review, disposable-database testing and explicit approval are required before any migration or production action. Never include secrets or real customer data in prompts or lesson content.
+
+</Note>
+
+<Section name="practical">
+
+## Hands-on exercise
+
+1. Write the explicit subject × role × action × resource authorization matrix.
+2. Draft and review the migration; use only a disposable database.
+3. Create two synthetic users, two workspaces and owner/editor/viewer memberships.
+4. Implement the permission map and `authorizeWorkspace()`.
+5. Require `WorkspaceContext` in list/create and one object-level project query.
+6. Run the complete success, failure and security matrix, including cross-tenant replay.
+7. Search all project SQL for missing `workspace_id` predicates.
+8. Inspect membership and project query plans on synthetic data.
+9. Record results in `docs/adr/0010-tenant-scoped-rbac.md` with alternatives, consequences and reversal signals.
+10. Review the diff manually; do not deploy or migrate production.
+
+</Section>

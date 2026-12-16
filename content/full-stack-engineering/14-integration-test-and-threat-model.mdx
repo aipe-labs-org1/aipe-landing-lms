@@ -1,0 +1,396 @@
+---
+title: "Integration Test and Threat Model"
+day: 14
+type: video
+order: 1
+videoId: ""
+status: draft
+objectives: [
+    "By the end, you can create a small threat model for ScaleFlow’s authenticated plan-generation path and turn its highest-risk abuse paths into integration tests that cross the browser/Node, Node/PostgreSQL and Node/FastAPI boundaries."
+  ]
+duration: "30–45 min"
+quiz: [
+    {
+      "q": "What does an integration test check that a unit test does not?",
+      "options": [
+        "Syntax",
+        "Whether the promises between components survive real boundaries",
+        "Code style",
+        "Formatting"
+      ],
+      "answer": 1,
+      "explain": "It exercises real local boundaries: session, workspace permission, internal service call and database."
+    },
+    {
+      "q": "What are the four threat-modelling questions?",
+      "options": [
+        "Who, when, where, how much",
+        "What are we building, what can go wrong, what will we do about it, did we do a good enough job",
+        "Plan, build, test, ship",
+        "Spoof, tamper, deny, elevate"
+      ],
+      "answer": 1,
+      "explain": "Draw the data flow, mark trust boundaries, identify assets and actors, and turn abuse paths into executable tests."
+    },
+    {
+      "q": "How should STRIDE be used?",
+      "options": [
+        "As paperwork to fill in",
+        "As prompts to find concrete abuse paths, then risk-rank them",
+        "Instead of tests",
+        "Only for crypto"
+      ],
+      "answer": 1,
+      "explain": "The acronym itself does not provide security."
+    },
+    {
+      "q": "Which abuse path is highest priority for this slice?",
+      "options": [
+        "Slow CSS",
+        "Cross-tenant access and a viewer generating plans (authorization failures)",
+        "Typos in logs",
+        "Large screenshots"
+      ],
+      "answer": 1,
+      "explain": "Cross-tenant access and elevation of privilege are the highest-impact paths, so they get executable tests."
+    },
+    {
+      "q": "A malformed downstream response arrives from FastAPI. What should the test prove?",
+      "options": [
+        "The app crashes",
+        "It fails safely: validated, no sensitive data leaked, a stable error returned",
+        "The raw body is shown",
+        "The request is retried forever"
+      ],
+      "answer": 1,
+      "explain": "Add authentication, timeout, size-limit and redaction assertions."
+    }
+  ]
+checklist: [
+    "The scoped data flow lists assets, actors and trust boundaries",
+    "Five concrete abuse paths are written and ranked, each with a control and evidence",
+    "Authorized, cross-tenant and malformed-downstream integration tests pass",
+    "Authentication, timeout, size-limit and redaction assertions are added",
+    "Latency evidence and residual risks are recorded"
+  ]
+---
+## Prerequisite recap
+
+- Day08–Day10 added authenticated sessions, CSRF/XSS controls, workspace RBAC and tenant-scoped data access.
+- Day11 made project-plus-task creation atomic.
+- Day12 stabilized validation and error contracts.
+- Day13 added a private FastAPI plan-generation boundary with service authentication and a defensive Node client.
+
+Today verifies how those controls work together. It does not introduce a new feature or connect an external AI provider.
+
+## Plain-language mental model
+
+A unit test asks whether one component behaves correctly. An integration test asks whether the promises between components survive real boundaries. A threat model decides which broken promises matter most by asking:
+
+1. What are we building?
+2. What can go wrong?
+3. What will we do about it?
+4. Did we do a good enough job?
+
+Draw the data flow, mark trust boundaries, identify assets and actors, then express important abuse paths as executable tests. The diagram explains the system; the tests continuously challenge its defenses.
+
+```mermaid
+flowchart TD
+    A["External attacker or member"] --> N["Node: session, CSRF and RBAC"]
+    N --> P["PostgreSQL: tenant data"]
+    N --> F["FastAPI: service identity and plan schema"]
+    F --> N
+```
+
+## Core explanation
+
+### Scope the model to one valuable path
+
+The scope is: an authenticated workspace editor submits a goal, Node verifies the session and workspace permission, Node calls FastAPI using service identity, FastAPI returns a bounded plan, and Node returns/persists only validated output.
+
+Assets:
+
+- User session and CSRF assurance
+- Workspace membership and tenant data
+- Internal service credential
+- Goal text and generated task plan
+- Availability and AI/provider budget when a model is introduced
+- Audit evidence without sensitive payloads
+
+Actors:
+
+- Authorized owner/editor
+- Viewer or authenticated member without write permission
+- User from another workspace
+- Anonymous external caller
+- Compromised or misconfigured internal service
+- AI model/provider in a future implementation
+
+Trust boundaries:
+
+- Browser to public Node endpoint
+- Node application to PostgreSQL
+- Node application to private FastAPI service
+- FastAPI to an external model provider in the future—not in today’s build
+
+### Use STRIDE as prompts, not paperwork
+
+- **Spoofing:** Can a caller forge a user or service identity?
+- **Tampering:** Can a workspace ID, request, plan or response be modified across a boundary?
+- **Repudiation:** Can a sensitive action occur without safe, attributable evidence?
+- **Information disclosure:** Can errors, logs or cross-tenant responses reveal protected data?
+- **Denial of service:** Can large goals, concurrency or slow downstream calls exhaust resources?
+- **Elevation of privilege:** Can a viewer generate plans, or can one tenant act on another?
+
+Risk-rank concrete abuse paths rather than claiming the acronym itself provides security. For this slice, cross-tenant access, authorization bypass, service-authentication bypass, unsafe downstream response consumption and resource exhaustion deserve executable tests.
+
+### Integration-test the real seams
+
+Run the public Node endpoint, disposable PostgreSQL and deterministic FastAPI service locally. Use the same request/response schemas and security middleware as the application. Mock only the external AI provider—which is absent today—not the internal HTTP boundary you are trying to verify.
+
+Every test owns its data and uses unique user/workspace IDs. Reset only the disposable test database. Never point an integration test at shared or production services.
+
+## ScaleFlow increment: authenticated plan generation under attack
+
+### Build now — threat model register
+
+Create `docs/security/threat-model-week-02.md` with the diagram above and this minimum register:
+
+| Abuse path | Asset | Control | Verification |
+| --- | --- | --- | --- |
+| User from workspace B supplies workspace A’s ID | Tenant data and plan budget | Server-derived identity plus membership/RBAC check | Cross-tenant integration test returns non-disclosing denial; FastAPI is not called |
+| Browser calls FastAPI directly or Node omits workload identity | Private compute and budget | Private network plus service authentication | Direct call returns 401 |
+| FastAPI returns malformed or oversized tasks | Application integrity | Node runtime response schema and bounds | Node returns safe 502; no tasks persist |
+| Goal causes slow or excessive work | Availability and cost | Length/concurrency limits and timeout | Oversized input rejected; downstream timeout fails closed |
+| Error/log exposes credential, cookie or goal | Secrets and user data | Allowlisted errors and redacted structured logging | Captured response/log fields contain no sensitive value |
+
+Record owner, status and evidence link for every threat. “Mitigated” requires a reviewed control plus a passing test or other concrete evidence; it is not a guess.
+
+### Build now — end-to-end API integration test
+
+The exact fixture names should match the repository. The important property is that the request crosses the real public route, authorization guard, Node client and locally running FastAPI service.
+
+```tsx
+import { expect, test } from "@playwright/test";
+import { seedWorkspace, signInTestUser } from "./fixtures/scaleflow";
+
+test("authorized editor generates a bounded plan", async ({ request }) => {
+  const fixture = await seedWorkspace({ role: "editor" });
+  const auth = await signInTestUser(fixture.userId);
+
+  const response = await request.post(
+    `/api/workspaces/${fixture.workspaceId}/plans:generate`,
+    {
+      headers: {
+        cookie: auth.cookie,
+        origin: "http://127.0.0.1:3000",
+        "content-type": "application/json",
+        "x-scaleflow-request": "1",
+      },
+      data: {
+        goal: "Ship the smallest reviewed onboarding flow",
+        maxTasks: 5,
+      },
+    },
+  );
+
+  expect(response.status()).toBe(200);
+  const body = await response.json();
+  expect(body.tasks).toHaveLength(5);
+  expect(body.tasks.every((task: unknown) => PlanTask.safeParse(task).success)).toBe(true);
+  expect(body.requestId).toMatch(UUID_PATTERN);
+});
+```
+
+The test sign-in helper is test-only and must exercise the approved test authentication adapter. It must not contain a production signing key or bypass the authorization guard.
+
+### Build now — cross-tenant and downstream-failure tests
+
+```tsx
+test("member cannot generate for another workspace", async ({ request }) => {
+  const alice = await seedWorkspace({ role: "editor" });
+  const bob = await seedWorkspace({ role: "editor" });
+  const auth = await signInTestUser(bob.userId);
+
+  const response = await request.post(
+    `/api/workspaces/${alice.workspaceId}/plans:generate`,
+    authorizedJson(auth, { goal: "Read Alice data", maxTasks: 3 }),
+  );
+
+  expect([403, 404]).toContain(response.status());
+  expect(await planServiceCalls({ workspaceId: alice.workspaceId })).toBe(0);
+});
+
+test("invalid downstream response fails closed", async ({ request }) => {
+  const fixture = await seedWorkspace({ role: "editor" });
+  await planServiceScenario(fixture.testId, "malformed-response");
+
+  const response = await request.post(
+    `/api/workspaces/${fixture.workspaceId}/plans:generate`,
+    authorizedJson(await signInTestUser(fixture.userId), {
+      goal: "Bounded goal",
+      maxTasks: 3,
+    }),
+  );
+
+  expect(response.status()).toBe(502);
+  expect(await persistedTasks(fixture.workspaceId)).toHaveLength(0);
+});
+```
+
+`planServiceScenario` is a test-only control channel bound to loopback or the isolated test network. It must be disabled in production builds and must never accept credentials or arbitrary destinations.
+
+### Weekly evidence gate
+
+Capture commands, test results, p50/p95 local latency for the happy path, the reviewed threat register and unresolved risks. This evidence supports—but does not automatically satisfy—the Week 2 review gate. A human still reviews the actual implementation.
+
+## Human responsibilities
+
+- Define the threat-model scope, assets, trust boundaries and acceptable residual risk.
+- Confirm test environments are isolated from shared/production systems.
+- Review whether tests exercise real controls instead of bypassing them with mocks.
+- Prioritize unresolved threats and assign owners/dates.
+- Approve production credentials, external AI providers, deployments and destructive database actions separately.
+- Treat AI-generated tests and threat claims as untrusted until reviewed and reproduced.
+
+## Exact safe prompt for Codex or Claude
+
+```
+Implement only the Day14 ScaleFlow threat-model-driven integration-test increment.
+
+Scope:
+- Inspect the existing authenticated plan-generation route, workspace authorization guard, Node plan client, deterministic FastAPI service and disposable test database setup.
+- Create docs/security/threat-model-week-02.md containing scope, assets, actors, trust boundaries, the data-flow diagram and a ranked threat register.
+- Add integration tests for: authorized editor success; anonymous denial; viewer denial; cross-tenant denial before FastAPI; missing/invalid service identity; malformed downstream response; timeout; oversized input; and redacted public errors.
+- Use real local HTTP between Node and FastAPI and the disposable database. Do not call an external AI provider.
+- Capture exact commands/results and local p50/p95 happy-path latency in docs/security/week-02-evidence.md.
+- Update ADR-0013 only if the verified boundary differs from its recorded assumptions.
+
+Permissions:
+- Read repository files.
+- Edit only the focused integration tests/fixtures, test-only FastAPI scenario adapter, threat model, Week 2 evidence document and ADR-0013 if necessary.
+- Run existing local format, type-check and test commands against explicitly disposable test services.
+- Do not install packages, read .env files, access secrets, weaken auth/RBAC, call external AI services, connect to shared/production systems, deploy, change infrastructure or run destructive commands.
+- Stop and request approval if an isolated test environment or approved test-auth adapter is unavailable.
+
+Safety:
+- Treat generated code and threat conclusions as untrusted until human review.
+- Never place cookies, tokens, signing keys, connection strings or user data in prompts, fixtures, snapshots, logs or reports.
+- Test-only control endpoints must be unreachable and disabled outside the test environment.
+- Preserve small reversible changes.
+
+Return:
+1. Files changed and why.
+2. Threats, ranking, controls and evidence mapping.
+3. Commands run with exact results and latency summary.
+4. Tests not run and why.
+5. Residual risks and approvals required.
+```
+
+## Agent permissions and verification steps
+
+The agent may inspect source, edit only bounded security/test files and run existing checks against disposable local services. It may not access secrets or networks, install dependencies, weaken controls, contact external models, deploy or touch shared/production systems.
+
+Human verification:
+
+1. Inspect the diff and ensure every test maps to a documented threat.
+2. Confirm Node and FastAPI are real local processes; only the external model is absent.
+3. Confirm cross-tenant denial occurs before the internal service call.
+4. Confirm malformed/timeout responses cannot persist tasks.
+5. Confirm test-auth and scenario controls cannot exist in a production build.
+6. Review captured responses/logs for credentials, cookies, goals and internal errors.
+7. Re-run focused and full suites from a clean disposable environment.
+8. Review residual risks and explicitly accept, mitigate, transfer or avoid each one.
+
+## Security and safety risks
+
+- **False assurance:** happy-path tests alone do not prove boundary security. Tie negative tests to concrete abuse paths.
+- **Test bypasses:** direct database sessions or forged admin contexts can skip the control under test. Use approved test authentication and public routes.
+- **Cross-tenant leakage:** use two independent workspaces and assert the downstream service is never called for the wrong tenant.
+- **Test backdoors:** scenario/control endpoints must be test-only, isolated and absent from production artifacts.
+- **Sensitive evidence:** screenshots, traces and logs may contain cookies, goals or headers. Redact and minimize artifacts.
+- **Destructive cleanup:** use unique data in a disposable database; never run broad delete/reset commands against an unresolved target.
+- **Prompt/output attacks:** future model output is untrusted. Keep tools/secrets unavailable and validate response shape, size and semantics before persistence.
+- **Denial of service/cost:** test body size, task limits, timeouts and concurrency without load-testing shared systems.
+
+## Performance and scalability: one user to five million
+
+- **Now:** record local p50/p95 latency and the time spent in Node, FastAPI and PostgreSQL. Use the numbers as a baseline, not a production SLO.
+- **Growing traffic:** keep a small high-signal integration suite in CI; run broader security scenarios on a controlled schedule. Parallel tests need isolated data to avoid flakes.
+- **High scale:** synthetic probes, distributed traces, per-workspace rate limits and load/capacity tests become useful after production topology exists. Threat models must evolve when data flows or trust boundaries change.
+- **Toward five million users:** regional identity, queue partitions, provider budgets and multi-region data flows add threats and test matrices. Model them only when designed; do not pretend today’s local test proves that future architecture.
+
+## Alternatives and trade-offs
+
+| Approach | Benefit | Cost or limitation | Decision |
+| --- | --- | --- | --- |
+| Threat-driven integration tests | Verifies real high-risk seams and keeps evidence executable | Slower and more environment-sensitive than unit tests | Build a focused suite now |
+| Unit/contract tests only | Fast and precise | Cannot prove middleware, network and persistence compose safely | Keep them, but not as the only evidence |
+| Full browser journey | Highest user-flow realism | Slower and unnecessary for every API abuse path | Add one smoke journey later |
+| External penetration test | Independent expert assessment | Point-in-time, costly and not a replacement for continuous tests | Future launch/security milestone |
+
+The durable decision remains ADR-0013 unless testing changes the service-boundary assumptions. The new long-lived artifact is the living threat model: update it whenever assets, actors, data flows or trust boundaries change.
+
+## Tests
+
+### Success
+
+- Authorized editor receives a bounded, schema-valid plan through the public Node route and real local FastAPI service.
+- Request IDs correlate Node and FastAPI evidence without recording sensitive payloads.
+- Expected persistence, if part of the route, is tenant-scoped and atomic.
+
+### Failure
+
+- Anonymous and viewer requests fail before plan generation.
+- FastAPI 401, malformed JSON, invalid schema, timeout and unavailable service map to stable public errors.
+- No tasks persist after downstream failure.
+- Oversized goals/task counts are rejected at the first trusted boundary.
+
+### Security
+
+- Workspace B cannot generate/read/persist a plan for workspace A.
+- Missing/invalid service identity cannot call FastAPI.
+- User-controlled data cannot alter the FastAPI base URL.
+- Test control endpoints are absent outside test mode.
+- Responses, logs and test artifacts contain no cookie, token, credential, raw goal, SQL or stack trace.
+
+## Reflection questions
+
+1. Which threat would cause the highest business harm, and what evidence mitigates it?
+2. Where could a test accidentally bypass the exact control it claims to verify?
+3. Which trust boundary changed when FastAPI was introduced?
+4. What residual risk remains after all tests pass?
+5. What architecture change would force an immediate threat-model update?
+
+## Current authoritative documentation
+
+- [OWASP Threat Modeling Project](https://owasp.org/projects/threat-modeling-project)
+- [OWASP Threat Modeling Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html)
+- [OWASP API Security Top 10 — 2023](https://owasp.org/API-Security/editions/2023/en/0x11-t10/)
+- [Microsoft Threat Modeling Tool: STRIDE threats](https://learn.microsoft.com/azure/security/develop/threat-modeling-tool-threats)
+- [Playwright: API testing](https://playwright.dev/docs/api-testing)
+- [FastAPI: Testing](https://fastapi.tiangolo.com/tutorial/testing/)
+
+## Completion contract
+
+- [x]  Explain the concept in plain language
+- [x]  Draw the relevant Mermaid model
+- [x]  Implement one bounded product increment
+- [x]  Use Codex or Claude with explicit scope and permissions
+- [x]  Test success, failure and security paths
+- [x]  Measure or reason about performance and scale
+- [x]  Record trade-offs and an ADR when the choice is durable
+
+<Section name="practical">
+
+## Hands-on exercise — 30–45 minutes
+
+1. **5 minutes:** draw the scoped data flow and list assets, actors and trust boundaries.
+2. **10 minutes:** write and rank five concrete abuse paths with controls and evidence.
+3. **15 minutes:** implement the authorized, cross-tenant and malformed-downstream integration tests.
+4. **5 minutes:** add authentication, timeout, size-limit and redaction assertions.
+5. **5 minutes:** run the focused suite, capture latency/evidence and review residual risks.
+
+Done means the happy path crosses real local boundaries, high-risk abuse paths fail safely, no cross-tenant or sensitive data leaks, each priority threat maps to evidence, and a human reviews the model and test results. Do not connect external AI, deploy or mark the Weekly Review Gate complete without actual implementation evidence.
+
+</Section>
