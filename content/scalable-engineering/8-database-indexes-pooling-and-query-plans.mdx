@@ -1,0 +1,434 @@
+---
+title: "Database Indexes Pooling and Query Plans"
+day: 8
+type: video
+order: 2
+videoId: ""
+duration: "40 min"
+status: draft
+objectives: [
+    "By the end of this lesson, you can read an actual PostgreSQL query plan, design one index that matches a tenant-scoped query, prove whether it reduces work, and size Node.js connection pools from a total database connection budget rather than guessing per instance. The single concept is **database work as a measurable resource**. Indexes, plan nodes, rows, buffers, execution time, pool waiters and connections are evidence. We will optimize one ScaleFlow query; replication, partitioning and sharding belong to later lessons."
+  ]
+quiz: [
+    {
+      "q": "What should you optimise?",
+      "options": [
+        "A vague table",
+        "A specific query shape, with representative synthetic data including skewed tenants",
+        "Every query",
+        "The ORM"
+      ],
+      "answer": 1,
+      "explain": "Today's target is the active task list with workspace_id, archived_at IS NULL, deterministic order and LIMIT 50."
+    },
+    {
+      "q": "Which statement about EXPLAIN is safe?",
+      "options": [
+        "EXPLAIN ANALYZE is always safe",
+        "EXPLAIN (FORMAT JSON) estimates without executing; ANALYZE executes the statement, so use it only on read-only queries in a disposable database",
+        "EXPLAIN changes data",
+        "EXPLAIN needs superuser"
+      ],
+      "answer": 1,
+      "explain": "Never run EXPLAIN ANALYZE on an unknown write statement."
+    },
+    {
+      "q": "Do more indexes always help?",
+      "options": [
+        "Yes",
+        "No: each occupies space and must be updated on every write, so keep or reject an index on evidence",
+        "Only unique ones",
+        "Only covering ones"
+      ],
+      "answer": 1,
+      "explain": "Compare baseline and candidate plans, write cost and correctness before deciding."
+    },
+    {
+      "q": "What does the pool calculation prevent?",
+      "options": [
+        "Slow SQL",
+        "Exhausting database connections as instances scale: instances x pool size must fit the budget",
+        "Deadlocks",
+        "Injection"
+      ],
+      "answer": 1,
+      "explain": "More application replicas multiply connection pools."
+    },
+    {
+      "q": "Can a performance change weaken the workspace predicate?",
+      "options": [
+        "Yes if faster",
+        "No: workspace_id from verified membership stays the leading equality condition and must be tested",
+        "Only for admins",
+        "Only for reads"
+      ],
+      "answer": 1,
+      "explain": "Test tenant isolation alongside correctness and saturation."
+    }
+  ]
+checklist: [
+    "The exact active-task query, latency budget and representative synthetic tenants are defined",
+    "ANALYZE ran and plan JSON, ordered IDs, rows, buffers and repeated timings are captured",
+    "One partial covering index is added locally and the bounded singleton pool is configured and documented",
+    "Correctness, write cost, saturation, timeout, injection and tenant-isolation tests pass",
+    "You kept or rejected the index on evidence, calculated total connections and completed ADR-0030"
+  ]
+---
+## Prerequisite recap
+
+- Day06 modeled workspace, project and task invariants in PostgreSQL.
+- Day20 introduced tenant-scoped search and `EXPLAIN`; Day21 introduced repeatable performance tests; Day29 added multiple stateless web replicas.
+- Every request must derive `workspace_id` from verified membership. Performance work must not weaken that predicate.
+- More application replicas multiply connection pools. A pool of 10 across four web instances can consume 40 database connections before workers, migrations or operator access are counted.
+- Use a disposable database with representative synthetic data. Never run `EXPLAIN ANALYZE` on an unknown write statement or create a production index without an approved rollout.
+
+## Plain-language mental model
+
+Think of PostgreSQL as a library with a limited number of librarians. The query is the question, the plan is the route the librarian chooses, an index is a catalogue, and a connection pool is the queue for a librarian.
+
+Adding catalogues does not automatically improve every search: each catalogue occupies space and must be updated on every write. Adding more librarians beyond the building’s capacity creates contention rather than throughput. The engineering loop is: measure the route, change one structure, measure again, then budget concurrency.
+
+```mermaid
+flowchart TD
+    R["Tenant-scoped request"] --> P["Bounded Node pool"]
+    P --> Q["Parameterized SQL"]
+    Q --> X["Planner chooses plan"]
+    X --> I["Index or table access"]
+    I --> E["Rows and buffers measured"]
+    E --> D["Keep, revise or remove index"]
+    D --> Q
+```
+
+## Core explanation
+
+### 1. Begin with a real query and representative data
+
+Optimize a query shape, not a vague table. Today’s target is ScaleFlow’s active task list:
+
+```sql
+SELECT id, title, status, due_at, updated_at
+FROM tasks
+WHERE workspace_id = $1
+  AND archived_at IS NULL
+ORDER BY updated_at DESC, id DESC
+LIMIT 50;
+```
+
+Its contract matters:
+
+- `workspace_id = $1` is both security scope and the leading equality condition.
+- `archived_at IS NULL` selects active rows.
+- the order is deterministic because `id` breaks ties;
+- `LIMIT 50` bounds response size; and
+- the selected columns define what a covering index would need.
+
+Use synthetic tenants with skew: one small workspace, one large workspace, mixed statuses and a realistic archived fraction. A plan over 100 evenly distributed rows says little about production behaviour. Run `ANALYZE` after loading fixtures so planner statistics describe the data.
+
+### 2. Read plans from the bottom up
+
+Start safely with `EXPLAIN (FORMAT JSON)`; it estimates but does not execute. For this read-only `SELECT` in a disposable database, use:
+
+```sql
+EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
+SELECT id, title, status, due_at, updated_at
+FROM tasks
+WHERE workspace_id = '00000000-0000-0000-0000-000000000123'
+  AND archived_at IS NULL
+ORDER BY updated_at DESC, id DESC
+LIMIT 50;
+```
+
+`ANALYZE` executes the statement. Never copy it onto `UPDATE`, `DELETE` or an expensive production query without understanding the effect and receiving approval.
+
+Read the plan for:
+
+- **scan type:** sequential, index, index-only or bitmap;
+- **Index Cond versus Filter:** an index condition narrows access; a filter may discard rows after they are read;
+- **Sort:** an explicit sort may disappear if index order matches;
+- **estimated versus actual rows:** large differences suggest stale statistics or correlated/skewed data the model does not capture;
+- **loops:** multiply per-loop work to understand repeated cost;
+- **Buffers:** shared hits and reads approximate pages touched; and
+- **planning/execution time:** useful for before/after comparison, but repeat runs because caches affect timing.
+
+A sequential scan is not automatically wrong. Reading most of a small table sequentially can be cheaper than random index access. The goal is less work for the target workload, not “make the plan say Index Scan.”
+
+### 3. Design the index from equality, order and projection
+
+For the target query, the evidence-backed candidate is:
+
+```sql
+CREATE INDEX tasks_active_workspace_updated_idx
+ON tasks (workspace_id, updated_at DESC, id DESC)
+INCLUDE (title, status, due_at)
+WHERE archived_at IS NULL;
+```
+
+Why this shape:
+
+- `workspace_id` leads because the query uses equality and tenant isolation is mandatory.
+- `updated_at DESC, id DESC` matches the requested order and cursor direction.
+- the partial predicate excludes archived rows, but only helps queries whose predicate implies `archived_at IS NULL`.
+- `INCLUDE` can make selected values available to an index-only scan.
+
+Do not assume index-only scans always avoid the heap: PostgreSQL still considers row visibility, and frequently updated pages may require heap visits. Included columns also enlarge the index. If `title` is large or writes dominate, a smaller index without `INCLUDE` may be better. Compare both only if evidence warrants it.
+
+### 4. Measure before and after without fooling yourself
+
+Capture a baseline and candidate result with the same PostgreSQL version, fixture, parameters and session settings. Run each query several times and record a median plus p95 application latency. Compare:
+
+| Measure | Baseline | Candidate | Acceptance signal |
+| --- | --- | --- | --- |
+| Actual rows returned | 50 | 50 | Identical ordered IDs |
+| Rows removed/filter work | Capture | Capture | Material reduction |
+| Shared buffers touched/read | Capture | Capture | Lower for large tenant |
+| Explicit sort | Present/absent | Present/absent | Absent when index order is chosen |
+| Execution time | Median of 5+ | Median of 5+ | Improves agreed budget |
+| Index size and write cost | 0/new | Capture | Accepted trade-off |
+
+The query must remain correct for a tenant with no tasks, fewer than 50, identical timestamps and many archived tasks. Never trade tenant isolation for a faster plan.
+
+### 5. Treat connections as a global budget
+
+A pool reuses connections and bounds concurrency. It does not create database capacity. Calculate:
+
+```
+usable_app_connections = max_connections
+  - administration_and_monitoring_reserve
+  - migration_and_worker_budget
+  - failover_or_scaling_headroom
+
+max_pool_per_web_instance = floor(
+  web_connection_budget / maximum_web_instances
+)
+```
+
+Example only: if PostgreSQL permits 100 connections, reserve 15 for administration/monitoring, 15 for workers/migrations and 30 for scaling/failover headroom. The current web budget is 40. With at most four web instances, `max = 10` per instance. This is a starting hypothesis, not a universal rule.
+
+Observe `pool.totalCount`, `idleCount`, `waitingCount`, checkout latency, query latency and database saturation. A growing waiting count with a healthy database may justify a small increase. High database CPU, locks or I/O says “reduce work,” not “open more connections.”
+
+## Practical ScaleFlow increment: fix one tenant query and pool budget
+
+### Build now
+
+1. Add a representative fixture with at least two tenants and enough tasks to make plan differences visible.
+2. Capture the baseline plan and ordered result IDs.
+3. Add the candidate index in a reversible migration for the disposable database.
+4. Re-run `ANALYZE`, the plan capture and correctness tests.
+5. Configure one shared `pg.Pool` per Node process with an explicit, documented maximum derived from the budget.
+6. Record the evidence and ADR-0030.
+
+Use a single server-only pool module, not one pool per request:
+
+```tsx
+import "server-only";
+import { Pool } from "pg";
+
+const poolMax = Number(process.env.PG_POOL_MAX ?? "10");
+if (!Number.isInteger(poolMax) || poolMax < 1 || poolMax > 20) {
+  throw new Error("PG_POOL_MAX is outside the reviewed range");
+}
+
+export const db = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: poolMax,
+  connectionTimeoutMillis: 2_000,
+  idleTimeoutMillis: 30_000,
+  query_timeout: 3_000,
+  application_name: "scaleflow-web",
+});
+
+db.on("error", (error) => {
+  // Send a sanitized event; never include credentials or raw query parameters.
+  console.error("postgres_idle_client_error", { name: error.name });
+});
+```
+
+This illustrates boundaries; align option support and error handling with the installed `pg` version. `DATABASE_URL` is loaded at runtime and must never appear in prompts, documentation, test output or client bundles.
+
+For single statements prefer `pool.query(...)`; for transactions, check out a client and release it in `finally`:
+
+```tsx
+const client = await db.connect();
+try {
+  await client.query("BEGIN");
+  // Parameterized, tenant-scoped statements only.
+  await client.query("COMMIT");
+} catch (error) {
+  await client.query("ROLLBACK");
+  throw error;
+} finally {
+  client.release();
+}
+```
+
+### Production rollout is not today’s exercise
+
+On a busy production table, a normal `CREATE INDEX` blocks writes while the index is built. `CREATE INDEX CONCURRENTLY` reduces write blocking but takes more work, has caveats, cannot run inside a transaction block and can leave an invalid index after failure. Treat it as a separately approved operational runbook with prechecks, monitoring, cancellation criteria and rollback. Do not execute it from this lesson or an AI-agent prompt.
+
+## Human responsibilities
+
+- Choose the real user journey, latency budget, representative data shape and maximum replica count.
+- Review the plan and validate that performance changes preserve ordered results and tenant isolation.
+- Approve the index definition, storage/write trade-off and pool budget.
+- Decide whether and how a production index is rolled out; production DDL requires explicit approval and monitoring.
+- Verify migration and rollback procedures on a disposable database before any environment change.
+- Review every AI-generated diff and command; an agent’s claim that a query is faster is not evidence.
+
+## Exact safe prompt for Codex or Claude
+
+```
+Optimize exactly one ScaleFlow query: the tenant-scoped active task list ordered by updated_at DESC, id DESC with LIMIT 50. Size the existing Node PostgreSQL pool from a documented total connection budget.
+
+Before editing, inspect the tasks schema, current query, migrations, pool creation, PostgreSQL version and performance-test conventions. Show the current SQL and propose a file-level plan. Stop if workspace scope is not derived from verified membership or if the target query differs materially.
+
+Allowed:
+- Read the repository.
+- Edit only the target query/repository module, one reversible index migration, focused tests, a local plan-capture script and docs/adr/0030-query-index-pool-budget.md.
+- Use only a disposable local test database with synthetic data.
+- Run targeted tests, type checks, lint, ANALYZE and EXPLAIN (ANALYZE, BUFFERS) on the read-only SELECT.
+
+Forbidden:
+- No production, staging, cloud, external network or real customer data.
+- Do not read, print, modify or request secrets or .env files.
+- Do not weaken or remove workspace_id predicates, authorization, parameterization or row-level controls.
+- Do not run production DDL, CREATE INDEX CONCURRENTLY, writes through EXPLAIN ANALYZE, destructive SQL, VACUUM FULL, migrations outside the disposable database, package installs, commits, pushes or deployments.
+- Do not add multiple speculative indexes or increase pool size without the written total-budget calculation.
+
+Acceptance: before/after plans use identical representative fixtures and parameters; ordered result IDs are identical; rows/buffers/time improve for the large tenant; small/no-result tenants remain correct; pool max fits the maximum replica budget; leaks, timeouts, cross-tenant and SQL-injection tests pass. Treat generated code as untrusted. Return changed files, exact commands/results and unresolved risks, then request human approval for anything outside scope.
+```
+
+## Agent permissions and verification steps
+
+| Agent may | Agent must not | Human verifies |
+| --- | --- | --- |
+| Inspect schema/query and change one index/query path | Add speculative indexes or weaken tenant scope | Index matches equality/order/predicate and results are identical |
+| Run read-only plans and tests on disposable data | Connect to non-local databases or execute unsafe DDL/writes | Database target and statements are reviewed before execution |
+| Calculate and configure a bounded pool | Expose credentials or treat connections as free capacity | All services/replicas/reserves fit under the total limit |
+
+Verification order:
+
+1. Confirm the connection target is the named disposable database and fixtures are synthetic.
+2. Review the migration and SQL before execution; ensure the tenant predicate remains parameterized.
+3. Capture baseline plan JSON, ordered IDs, buffer counts and repeated timings.
+4. Apply only the candidate index locally, run `ANALYZE`, and capture equivalent evidence.
+5. Run success, failure and security tests plus type checking and lint.
+6. Inspect index size and benchmark representative inserts/updates for regression.
+7. Exercise pool saturation and verify bounded wait/timeout plus client release.
+8. Recalculate total possible connections at maximum replicas, including workers, migrations and reserve.
+9. Roll the local migration back and confirm the documented reversal works.
+10. Have a human approve ADR-0030 and the final diff.
+
+## Security and safety risks
+
+<Note>
+
+A fast query that omits tenant scope is a security defect. Never expose credentials or parameters in plans, logs or prompts, and never let an AI agent execute production DDL or destructive SQL without explicit human approval.
+
+</Note>
+
+- **Cross-tenant leakage:** `workspace_id` remains a verified, parameterized condition and the leading index key; test hostile workspace inputs.
+- **SQL injection:** values use parameters, never string interpolation. Identifiers cannot be safely parameterized, so keep index/schema names static and reviewed.
+- **Plan evidence leakage:** captured plans can expose literals or schema details. Use synthetic IDs, redact output and restrict artifacts.
+- **DDL availability risk:** index builds consume CPU, I/O and locks. Production rollout needs a change window/runbook even with `CONCURRENTLY`.
+- **Connection exhaustion:** an oversized pool across replicas can deny service and operator access. Reserve headroom and time out bounded waits.
+- **Client leak:** every checked-out client must be released in `finally`; prefer `pool.query` for one statement.
+- **Timeout side effects:** a client timeout does not guarantee the server stopped the statement. Configure and test server-side statement limits appropriate to the environment.
+- **Index bloat/write cost:** every index consumes storage and write maintenance. Retain it only with observed benefit.
+
+## Performance and scalability: one user to five million
+
+| Scale | Build now | Measure | Future option—not today |
+| --- | --- | --- | --- |
+| 1 user | Correct parameterized query; simple index only when justified | Plan, rows, buffers, latency | No external pooler |
+| 1–1,000 | Composite tenant-first indexes and one bounded pool/process | p95 query and checkout latency, active/idle/waiting clients | Slow-query sampling after privacy review |
+| 1,000–100,000 | Index lifecycle review, workload statistics and autoscaling-aware pool budget | DB CPU/I/O, lock waits, cache hit, index size/use, total connections | PgBouncer/managed proxy after compatibility testing |
+| 100,000–5,000,000 | Tenant-aware capacity model and bounded admission | hot-tenant skew, queue time, workload classes, cost per query | Read replicas/partitioning/sharding only after Day31 evidence |
+
+At large scale, one hot tenant can dominate pages and connections. A tenant-first index helps isolate access but does not guarantee fairness. Bound page size, statement duration and concurrent work. Do not jump to sharding when a missing predicate, poor estimate, excess buffers or unbounded pool is the real problem.
+
+## Alternatives and trade-offs
+
+| Option | Benefit | Cost/risk | Decision now |
+| --- | --- | --- | --- |
+| No new index | No write/storage cost | Large tenant may scan/sort excessive rows | Keep if measured plan already meets budget |
+| Full composite B-tree | Broadly reusable | Includes archived rows; larger index | Choose only if archived queries also need it |
+| Partial covering index | Matches active-list predicate/order and may avoid heap reads | More storage; predicate-specific; write amplification | Candidate to measure today |
+| Application cache | Can reduce repeated reads | Invalidation and tenant-key risks; hides poor SQL | Not before the query is understood |
+| Larger connection pool | More concurrent database work | Can increase contention and exhaust global limit | Only after checkout wait and DB headroom prove need |
+| External pooler/proxy | Multiplexes many app connections | Transaction/session compatibility and another component | Future option after workload evidence |
+
+Record ADR-0030 with query shape, dataset, baseline/candidate plans, index definition, pool arithmetic, acceptance thresholds, write/storage impact and removal signals. An unused or harmful index should be removed through a reviewed reversible change.
+
+## Tests and acceptance criteria
+
+### Success tests
+
+- Large-tenant before/after queries return the same 50 IDs in the same order.
+- The candidate materially reduces filtered rows/buffers and removes avoidable sorting or meets the agreed latency budget.
+- Zero-task, small-tenant and equal-timestamp fixtures remain correct.
+- Maximum replicas × per-instance pool plus other budgets and reserves does not exceed `max_connections`.
+- All checked-out clients return to the pool after success.
+
+### Failure tests
+
+- A pool with all clients occupied has bounded wait/timeout; it does not open unlimited connections.
+- Query timeout produces a sanitized failure and the pool remains usable.
+- A failed transaction rolls back and releases its client.
+- An invalid migration rolls back in the disposable environment; the application still runs on the previous schema.
+- If the planner rejects the index or the candidate misses acceptance thresholds, retain the baseline and document the evidence.
+
+### Security tests
+
+- A valid user cannot query another workspace by changing request data.
+- Injection strings remain parameter values and do not alter SQL structure.
+- Plan artifacts and logs contain no connection strings, raw session data, customer identifiers or query parameters.
+- The runtime database role cannot create/drop indexes or change schema.
+- Migration credentials are separate, unavailable to the web runtime and never supplied to the agent.
+
+## Completion contract
+
+- [ ]  Explain plans, indexes and pools as measurable resources.
+- [ ]  Capture a before/after plan for one tenant-scoped query.
+- [ ]  Prove identical ordered results and tenant isolation.
+- [ ]  Measure rows, buffers, latency, index size and representative write impact.
+- [ ]  Size the pool from the total database budget and maximum replica count.
+- [ ]  Record ADR-0030 and obtain human review of all AI-generated changes.
+
+## Reflection questions
+
+1. Which plan node performed the most avoidable work, and what evidence proves it?
+2. Why is `workspace_id` first in the candidate index?
+3. Did `INCLUDE` produce enough benefit to justify index size and write cost?
+4. What happens to total connections when the web tier scales from two to eight instances?
+5. What evidence would justify an external pooler instead of a larger application pool?
+
+## Current authoritative documentation
+
+- [PostgreSQL 18 — Using EXPLAIN](https://www.postgresql.org/docs/current/using-explain.html) — plans, estimated/actual rows, execution and buffers.
+- [PostgreSQL 18 — Multicolumn indexes](https://www.postgresql.org/docs/current/indexes-multicolumn.html) — column order and scan effectiveness.
+- [PostgreSQL 18 — Partial indexes](https://www.postgresql.org/docs/current/indexes-partial.html) — predicate-specific indexes and limitations.
+- [PostgreSQL 18 — Index-only scans and covering indexes](https://www.postgresql.org/docs/current/indexes-index-only-scans.html) — visibility and `INCLUDE` trade-offs.
+- [PostgreSQL 18 — CREATE INDEX](https://www.postgresql.org/docs/current/sql-createindex.html) — syntax, `CONCURRENTLY` behaviour and caveats.
+- [PostgreSQL 18 — Connections and authentication](https://www.postgresql.org/docs/current/runtime-config-connection.html) — `max_connections` and reserved connections.
+- [node-postgres — Pooling](https://node-postgres.com/features/pooling) — reuse, release and bounded clients.
+- [node-postgres — Pool sizing](https://node-postgres.com/guides/pool-sizing) — budgeting across multiple instances and proxies.
+
+<Note>
+
+**Definition of done:** the slow tenant query returns identical secure results with measurably less database work, the index’s storage/write cost is recorded, the maximum connection count fits a reviewed global budget, and ADR-0030 states when to keep, revise or remove the change.
+
+</Note>
+
+<Section name="practical">
+
+## Hands-on exercise (30–45 minutes)
+
+1. **5 minutes — define:** identify the exact active-task query, latency budget and representative synthetic tenants.
+2. **8 minutes — baseline:** run `ANALYZE`; capture plan JSON, ordered IDs, rows, buffers and repeated timing.
+3. **10 minutes — change:** add one partial covering index locally and configure/document the bounded singleton pool.
+4. **10 minutes — verify:** rerun evidence; test correctness, write cost, saturation, timeout, injection and tenant isolation.
+5. **7 minutes — decide:** keep or reject the index based on evidence; calculate total connections and complete ADR-0030.
+
+Deliverables: baseline and candidate plans, comparison table, reversible migration, pool calculation, test results and ADR. Stop if the database target, schema or tenant authority cannot be verified.
+
+</Section>

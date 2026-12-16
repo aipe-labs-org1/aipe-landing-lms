@@ -2,10 +2,10 @@
 // Pure: text in, { mdx, assets, warnings, meta } out. scripts/notion-to-lesson.mjs does the file I/O.
 // Heading rules are documented in docs/notion-import.md.
 
-const OBJECTIVES_RE = /learning (outcomes|objectives)/i;
+const OBJECTIVES_RE = /learning (outcomes?|objectives)/i;
 const QUIZ_RE = /(knowledge (assessment|check)|\bquiz\b)/i;
-const PRACTICAL_RE = /(practical (project|work|task)|must-?dos?|interactive exercise|learner checks|\bchecklist\b|definition of done|\bevidence\b)/i;
-const DROP_CALLOUT_RE = /(LMS Lesson|Diagram viewing)/i;
+const PRACTICAL_RE = /(practical (project|work|task)|must-?dos?|interactive exercise|hands-on exercise|learner checks|\bchecklist\b|definition of done|\bevidence\b)/i;
+const DROP_CALLOUT_RE = /(LMS Lesson|Diagram viewing|COURSE\\?_STATUS|^\*\*Published:)/i;
 
 export function slugify(s) {
   return s.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
@@ -51,22 +51,50 @@ function inlineTags(t) {
 function escapeMdx(t) {
   return t
     .split(/(`[^`\n]*`)/)
-    .map((part, i) => (i % 2 ? part : part.replace(/</g, "&lt;").replace(/\{/g, "\\{").replace(/\}/g, "\\}")))
+    .map((part, i) => (i % 2 ? part : part.replace(/<(?!\/?Note[ >])/g, "&lt;").replace(/\{/g, "\\{").replace(/\}/g, "\\}")))
     .join("");
 }
 
 const yamlStr = (s) => JSON.stringify(s);
 const yamlJson = (v) => JSON.stringify(v, null, 2).replace(/\n/g, "\n  ");
 
+/** Notion `<table>` blocks → GitHub pipe tables (outside code fences). */
+function tablesToMarkdown(md) {
+  return mapText(md, (t) => t.replace(/<table[^>]*>([\s\S]*?)<\/table>/g, (_, body) => {
+    const rows = [...body.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((r) =>
+      [...r[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => inlineTags(c[1]).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|").trim()));
+    if (!rows.length) return "";
+    const w = Math.max(...rows.map((r) => r.length));
+    const line = (r) => `| ${Array.from({ length: w }, (_, i) => r[i] ?? "").join(" | ")} |`;
+    return "\n" + [line(rows[0]), line(Array(w).fill("---")), ...rows.slice(1).map(line)].join("\n") + "\n";
+  }));
+}
+
+/** Day pages in the Full Stack course use `#` for sections and `##` inside them: shift down one level. */
+function shiftHeadings(md) {
+  return mapText(md, (t) => t.split("\n").map((l) => (/^#{1,5} /.test(l) ? "#" + l : l)).join("\n"));
+}
+
 export function convert(input, opts = {}) {
   const warnings = [];
   let md = input.replace(/\r\n/g, "\n");
   const wrapped = md.match(/<content>([\s\S]*)<\/content>/);
   if (wrapped) md = wrapped[1];
+  if (opts.layout === "fullstack") {
+    // Notion export: `# Day37-Title` first line, <aside>emoji\n\nbody</aside> callouts. Connector fetch has neither.
+    md = md.replace(/^# Day\s*\d+[^\n]*\n/, "");
+    md = md.replace(/<aside>\s*\n?[^\n\w*]{1,4}\s*\n([\s\S]*?)<\/aside>/g, (_, body) => `<callout>${body}</callout>`);
+    // Later pages (Day39+) are plain: bold metadata lines and `##` as the top level.
+    md = md.replace(/^\*\*Published:\*\*.*\n/m, "").replace(/^\*\*COURSE\\?_STATUS:[^\n]*\n/m, "");
+    if (!/<callout>[\s\S]*?Timebox/.test(md)) md = md.replace(/^\*\*Timebox:\*\*\s*([\d–-]+)\s*minutes?\.?\s*\n\*\*(?:Main|One) concept:\*\*\s*(.+)$/m, (_, m, c) => `<callout>**Timebox:** ${m} minutes. **One concept:** ${c}</callout>`);
+    // `#` sections need shifting down one level; pages that already use `##` at the top do not.
+    if (chunk(md).some((c) => !c.code && /^# /m.test(c.text))) md = shiftHeadings(md);
+  }
+  md = tablesToMarkdown(md);
 
   // ---- Title (from options, or the first H1) ----
   let title = opts.title ?? "";
-  const h1 = md.match(/^# (.+)$/m);
+  const h1 = opts.layout === "fullstack" ? null : md.match(/^# (.+)$/m);
   if (!title && h1) title = h1[1].trim();
   if (h1) md = md.replace(h1[0], "");
   title = title.replace(/^Day\s*\d+\s*[—–:-]\s*/i, "").trim();
@@ -76,6 +104,10 @@ export function convert(input, opts = {}) {
   const meta = {};
   md = md.replace(/<callout[^>]*>([\s\S]*?)<\/callout>/g, (_, body) => {
     const text = inlineTags(body).trim();
+    // Full Stack day pages: "Estimated time: 35–45 minutes" or "Timebox: … One/Main concept: …", often with the Published line.
+    const tm = text.match(/(?:Estimated time|Timebox):\*{0,2}\s*(\d+(?:\s*[–-]\s*\d+)?)\s*min/i);
+    const cc = text.match(/(?:One|Main) concept:\*{0,2}\s*([\s\S]+?)\s*$/i);
+    if (tm) { meta.duration = `${tm[1].replace(/\s+/g, "")} min`; if (cc) meta.summary = cc[1].replace(/\s+/g, " ").trim(); return ""; }
     if (DROP_CALLOUT_RE.test(text)) {
       const mins = text.match(/Estimated study:?\*{0,2}\s*(\d+)\s*min/i);
       if (mins) meta.duration = `${mins[1]} min`;
@@ -135,7 +167,8 @@ export function convert(input, opts = {}) {
 
     if (OBJECTIVES_RE.test(h)) {
       const items = [...body.matchAll(/^\s*(?:\d+[.)]|[-*])\s+(.+)$/gm)].map((m) => inlineTags(m[1]).trim());
-      objectives = items;
+      objectives = items.length ? items : [inlineTags(body).replace(/\s+/g, " ").trim()].filter(Boolean);
+      if (!items.length) continue;
       const rest = body.split("\n").filter((l) => !/^\s*(\d+[.)]|[-*])\s+/.test(l)).join("\n").trim();
       if (rest) contentParts.push(rest);
       continue;

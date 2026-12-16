@@ -1,0 +1,368 @@
+---
+title: "Capstone Launch and Engineering Retrospective"
+day: 14
+type: video
+order: 2
+videoId: ""
+duration: "30–45 min"
+summary: "evidence-based launch readiness"
+status: draft
+objectives: [
+    "By the end of this lesson, you can assemble ScaleFlow's product, reliability, security, recovery, delivery, privacy, capacity and cost evidence into a defensible launch decision; demonstrate the critical user journey; and turn remaining gaps into an owned roadmap."
+  ]
+checklist: [
+    "Launch scope, ceilings, abort conditions and decision owners are explicit.",
+    "Every critical claim has current evidence tied to a release/configuration.",
+    "Demo proves the user journey and one controlled failure safely.",
+    "Success, failure and security tests pass locally.",
+    "Retrospective distinguishes evidence, assumptions and unresolved risks.",
+    "Next roadmap contains owned outcomes with measurable triggers.",
+    "No production systems, users, data, traffic or secrets were accessed or changed."
+  ]
+quiz: [
+    {
+      "q": "How does the lesson define a launch?",
+      "options": [
+        "A press release",
+        "A reversible risk decision supported by evidence: claim, evidence, gap, decision, learning",
+        "A deploy",
+        "A date"
+      ],
+      "answer": 1,
+      "explain": "Humans make a no-go, limited-launch or go decision."
+    },
+    {
+      "q": "Evidence for a gate is missing. How do you record it?",
+      "options": [
+        "As passed",
+        "As missing, rather than guessing",
+        "As not applicable",
+        "Leave it blank"
+      ],
+      "answer": 1,
+      "explain": "Populate the nine evidence gates only from existing local or synthetic artifacts."
+    },
+    {
+      "q": "A critical gate fails and a non-critical one fails. What does the evaluator decide?",
+      "options": [
+        "Go",
+        "A no-go for the critical failure; a non-critical failure alone might allow a limited launch with conditions",
+        "Limited launch",
+        "Defer"
+      ],
+      "answer": 1,
+      "explain": "Test all-pass, noncritical failure, critical failure, missing evidence and stale evidence."
+    },
+    {
+      "q": "What belongs in the retrospective?",
+      "options": [
+        "Blame",
+        "Three decisions to keep, two to revisit and one complexity to remove",
+        "A feature list",
+        "Only wins"
+      ],
+      "answer": 1,
+      "explain": "Then write a roadmap with at most five outcomes, each with an owner, measure and evidence trigger."
+    },
+    {
+      "q": "Who approves any actual launch?",
+      "options": [
+        "The agent",
+        "Named humans; the ADR holds only a draft recommendation",
+        "The CI",
+        "The evaluator"
+      ],
+      "answer": 1,
+      "explain": "The demo is rehearsed locally with synthetic data and one controlled worker failure."
+    }
+  ]
+---
+## Prerequisite recap
+
+Across 41 lessons, ScaleFlow evolved from constraints and a typed vertical slice into a tenant-scoped, observable, secure and operable system with asynchronous AI work, tested delivery, recovery objectives, a privacy lifecycle and an evidence-gated path toward five million users. The capstone is not another feature. It proves that the product and the engineering system can be trusted within declared boundaries.
+
+## Plain-language mental model
+
+A launch is a reversible risk decision supported by evidence:
+
+- **Claim:** what ScaleFlow promises users and operators.
+- **Evidence:** a current test, measurement, runbook, review or demonstration that supports the claim.
+- **Gap:** missing, stale or failed evidence.
+- **Decision:** no-go, limited launch or go, made by named humans.
+- **Learning:** what the launch process revealed and what should change next.
+
+```mermaid
+flowchart TD
+    A["Claims and launch scope"] --> B["Collect current evidence"]
+    B --> C{"Critical gates pass?"}
+    C -->|No| D["No-go and owned remediation"]
+    C -->|Yes, bounded risk| E["Limited reversible launch"]
+    E --> F["Observe, review and learn"]
+    F --> G["Next evidence-based roadmap"]
+```
+
+## Core explanation
+
+### 1. Define the launch before judging it
+
+State exactly what is launching: audience, regions, tenant count, enabled features, traffic ceiling, support hours, data classes and rollback boundary. “Production ready” without scope is untestable.
+
+For this capstone, use a **limited launch** assumption:
+
+- invited UK users and synthetic/demo workspaces;
+- one primary region;
+- core workspace, project, task and queued AI-plan journey;
+- bounded traffic and AI-job quotas;
+- no unreviewed target-scale infrastructure;
+- humans available to observe, pause and roll back.
+
+Google SRE's launch guidance covers architecture, capacity, failure behaviour, monitoring, security, automation, external dependencies and rollout planning. A checklist is useful only when every item has a concrete purpose and evidence—not when boxes are checked from memory.
+
+### 2. Build a launch evidence manifest
+
+Each gate should have an owner, result, timestamp, evidence reference, freshness rule and blocker severity.
+
+| Gate | Launch claim | Minimum evidence | Critical? |
+| --- | --- | --- | --- |
+| Product | invited user completes the core journey | recorded deterministic demo plus end-to-end test | yes |
+| Reliability | core journey meets provisional SLO and degrades safely | SLI report, overload/fault test, alert route | yes |
+| Security | tenant and agent boundaries hold | threat review, authz/abuse tests, dependency scan | yes |
+| Recovery | authoritative data can be restored within approved objectives | isolated restore evidence with measured RPO/RTO | yes |
+| Delivery | release can stop and reverse safely | immutable artifact, canary and rollback rehearsal | yes |
+| Privacy | data purposes, retention and rights flow are reviewed | approved data map and synthetic export/deletion test | yes |
+| Capacity | launch spike fits tested capacity with failure reserve | benchmark, assumptions and quotas | yes |
+| Operations | a named human can detect and handle failure | dashboard, runbook, paging test and ownership | yes |
+| Cost | the limited launch has a budget and unit-cost guardrail | forecast, alert threshold and owner | no, unless budget exceeded |
+
+Do not use screenshots without context as proof. Prefer reproducible commands, machine-readable results, immutable artifact identifiers and links to reviewed runbooks. Evidence should expire when code, infrastructure, policy or assumptions materially change.
+
+### 3. Decide with explicit outcomes
+
+- **No-go:** any critical gate failed, missing or stale; rollback is unproven; ownership is absent; or a security/privacy risk is not understood.
+- **Limited launch:** critical gates pass, but noncritical risks require a small audience, quotas, feature flags, heightened observation or a time-boxed exception.
+- **Go:** all in-scope gates pass and approvers accept the residual risk. This does not mean the system is finished.
+
+A risk acceptance must name the risk, affected scope, compensating control, owner, expiry and exit test. “Fix later” is not acceptance.
+
+### 4. Demonstrate the product and the engineering system
+
+Use one 8–10 minute narrative, not a feature tour:
+
+1. Sign in as an invited synthetic user and create a workspace.
+2. Create a project and request an AI-assisted plan.
+3. Show that the request is validated, authorised, quota-checked and queued.
+4. Show task progress without exposing prompts, secrets or another tenant.
+5. Correlate the journey through logs, metrics and traces using a safe request ID.
+6. Trigger one controlled failure in a disposable environment: worker unavailable or AI dependency timeout.
+7. Demonstrate bounded retry/degraded behaviour, alert evidence and recovery.
+8. Show the release identifier, rollback path, recovery runbook and privacy controls.
+
+The demo proves the vertical slice and its operational controls together.
+
+### 5. Retrospect on decisions, then build the roadmap
+
+Review the engineering system without blame:
+
+- Which assumptions became evidence?
+- Which ADRs still fit, and which now have reversal signals?
+- Which controls prevented defects or reduced blast radius?
+- Which work created complexity without measurable benefit?
+- Where did AI accelerate work, and where did human review catch unsafe output?
+
+Convert findings into a roadmap ordered by user risk and evidence—not novelty. Every item needs an outcome, owner, leading measure and trigger. Keep five-million-user features conditional until Day41's gates pass.
+
+## Practical ScaleFlow increment
+
+### Build now
+
+Create a small launch-decision package:
+
+- `launch/launch-scope.yaml` — audience, features, regions, ceilings and abort conditions.
+- `launch/evidence-manifest.yaml` — gates, owners, results, timestamps and references.
+- `launch/demo-script.md` — the vertical-slice and controlled-failure narrative.
+- `launch/engineering-retrospective.md` — evidence-backed lessons and decision review.
+- `launch/next-roadmap.md` — owned outcomes, measures and triggers.
+- `src/launch/evaluate-launch.ts` — pure decision evaluator.
+- `tests/launch/evaluate-launch.test.ts` — success, failure and security cases.
+- `docs/adr/0042-limited-launch-decision.md` — decision, approvers and residual risks.
+
+Use a pure evaluator so the evidence logic is reviewable without production access:
+
+```tsx
+export type LaunchGate = {
+  name: string;
+  critical: boolean;
+  result: "pass" | "fail" | "missing";
+  checkedAt: string;
+  maxAgeHours: number;
+  owner: string;
+  evidenceRef: string;
+};
+
+export function evaluateLaunch(gates: LaunchGate[], now: Date) {
+  if (gates.length === 0 || !Number.isFinite(now.getTime())) {
+    return { decision: "no-go", reasons: ["invalid_evidence_set"] } as const;
+  }
+
+  const reasons: string[] = [];
+  for (const gate of gates) {
+    const checkedAt = Date.parse(gate.checkedAt);
+    const ageHours = (now.getTime() - checkedAt) / 3_600_000;
+    const invalid = !gate.name || !gate.owner || !gate.evidenceRef ||
+      !Number.isFinite(checkedAt) || gate.maxAgeHours <= 0 || ageHours < 0;
+    const stale = !invalid && ageHours > gate.maxAgeHours;
+    if (invalid || gate.result === "missing" || stale ||
+        (gate.critical && gate.result === "fail")) {
+      reasons.push(`${gate.name}:${invalid ? "invalid" : stale ? "stale" : gate.result}`);
+    }
+  }
+
+  if (reasons.length > 0) return { decision: "no-go", reasons } as const;
+  const nonCriticalFailure = gates.some(g => !g.critical && g.result === "fail");
+  return { decision: nonCriticalFailure ? "limited" : "go", reasons: [] } as const;
+}
+```
+
+This function cannot authorise a launch. It exposes missing or stale evidence for named human approvers.
+
+### Future options—not today's build
+
+- automated evidence ingestion from CI, observability and security platforms;
+- progressive cohorts and regional launch waves;
+- customer-facing status and formal support rotations;
+- deployment stamps, workspace shards and multi-region operation;
+- continuous control verification against a versioned security standard.
+
+Add these when launch volume, customers or measured risk justify them.
+
+## Human responsibilities
+
+- Product owner: owns launch scope, user value and acceptable limitations.
+- Engineering lead: verifies product evidence, technical risks and rollback.
+- SRE/platform owner: verifies SLO, monitoring, capacity, failure and recovery evidence.
+- Security and privacy owners: approve relevant critical gates and unresolved risk.
+- Incident commander/on-call owner: has authority to pause or roll back.
+- Business/finance owner: approves budget, support expectation and residual risk.
+
+The final decision must identify approvers and dissent. AI-generated evidence summaries and code are untrusted until humans review the source evidence.
+
+## Exact safe prompt for Codex or Claude
+
+```
+Create a local-only draft of ScaleFlow's capstone launch-decision package. You may edit only: launch/launch-scope.yaml, launch/evidence-manifest.yaml, launch/demo-script.md, launch/engineering-retrospective.md, launch/next-roadmap.md, src/launch/evaluate-launch.ts, tests/launch/evaluate-launch.test.ts, and docs/adr/0042-limited-launch-decision.md.
+
+Use synthetic users, workspaces, timestamps and evidence references. Implement the pure TypeScript launch evaluator and unit tests. Treat missing, invalid or stale critical evidence as no-go. Keep all results as draft/unverified unless backed by an existing local test artifact. Label product, security, privacy, reliability, recovery, capacity, operations and cost decisions for named human approval.
+
+Do not authenticate to clouds, databases, CI/CD, Git providers, observability, identity, email, security scanners or production. Do not request, read, print or invent secrets or personal data. Do not deploy, publish, send notifications, change traffic, rotate credentials, restore/delete data or run destructive commands. Do not edit outside the listed paths. Run only local formatting, type-checking and unit tests. Stop for explicit human approval before any external or production action. Report changed files, commands, tests, assumptions, evidence gaps and residual risks. Treat every generated artifact as untrusted until reviewed.
+```
+
+## Agent permissions and verification
+
+| Capability | Default | Verification |
+| --- | --- | --- |
+| Read local course/code/test documentation | allowed | list sources and distinguish claims from evidence |
+| Edit the eight named paths | allowed | inspect exact diff and file list |
+| Run local lint, type-check and unit tests | allowed | capture commands, versions and exit codes |
+| Use synthetic launch fixtures | allowed | scan for real identities, endpoints and secrets |
+| Query external or production systems | forbidden | explicit owner approval and read-only scope required |
+| Launch, deploy, route traffic or message users | forbidden | multi-owner approval, rollback and incident coverage required |
+
+Verification order: validate manifest schema → check evidence freshness → run evaluator tests → reproduce the demo locally → challenge failure/security paths → review residual risks → collect human approvals → separately execute the approved launch plan.
+
+## Security and safety risks
+
+- **Evidence forgery:** fabricated or cherry-picked results produce a false go; link immutable artifacts and record provenance.
+- **Stale proof:** code or infrastructure changed after testing; bind evidence to release and configuration identifiers.
+- **Tenant leakage:** demo or export reveals another workspace; use synthetic data and repeat cross-tenant tests.
+- **Secret exposure:** screenshots, traces or logs contain tokens/prompts; scrub and scan all demo artifacts.
+- **Approval bypass:** an automated green result is treated as authorisation; require named human sign-off.
+- **Launch spike and abuse:** publicity or bots exceed estimates; use quotas, rate limits, feature flags and an abort ceiling.
+- **Rollback illusion:** application rollback cannot reverse data changes; verify compatibility and keep destructive migrations outside launch.
+- **On-call overload:** no clear owner can stop the launch; publish roles, escalation and decision authority.
+
+## Performance and scalability implications
+
+| Scale | Launch posture | Evidence required |
+| --- | --- | --- |
+| 1–1,000 users | invited cohort and close observation | end-to-end journey, basic SLO, rollback and restore |
+| 10k–100k users | progressive cohorts and automated gates | load test, quota behaviour, pool/queue budget and cost |
+| 100k–1M users | regional waves and stronger failure isolation | tenant skew, dependency limits, recovery and on-call load |
+| 1M–5M users | conditional stamps/placement and fleet rollout | scale-unit benchmark, blast radius, regional reserve and unit economics |
+
+Measure p95/p99 latency, error rate, availability, queue age, AI-job completion, database saturation, cache behaviour, rate-limit rejection, rollback time, RPO/RTO and cost per active workspace. Test the launch spike and a dependency failure, not only steady state.
+
+## Alternatives and trade-offs
+
+| Option | Advantage | Cost or risk |
+| --- | --- | --- |
+| Big-bang public launch | fast reach and simple communication | largest blast radius and weakest learning loop |
+| Invite-only launch | bounded risk and direct feedback | slower acquisition and possible cohort bias |
+| Feature-flagged cohort | reversible exposure and comparison | flag lifecycle and targeting complexity |
+| Checklist-only approval | quick and familiar | encourages unsupported box-checking |
+| Automated evidence gate | consistent and repeatable | automation can be wrong or stale; humans still decide |
+| Manual expert review | contextual judgement | slower, variable and dependent on key people |
+
+ScaleFlow's capstone recommendation is an invite-only, feature-flagged launch with automated evidence checks and explicit human approval.
+
+## Tests
+
+### Success tests
+
+- All current critical gates pass and produce `go`.
+- A failed noncritical cost-optimisation gate produces `limited`, not silent success.
+- The synthetic demo completes the core journey and correlates one request across telemetry.
+- A controlled worker failure degrades safely and recovers without duplicate tasks.
+
+### Failure tests
+
+- Missing, failed or stale critical evidence produces `no-go` with the gate name.
+- Future timestamps, empty owners/references and invalid freshness rules fail closed.
+- The rollback rehearsal detects an incompatible data change and blocks launch.
+- A dependency timeout respects bounded retry and does not exhaust the queue or connection pool.
+
+### Security tests
+
+- Cross-workspace access, forged identity context and unapproved agent action are denied and audited.
+- Evidence and demo artifacts contain no secrets, real personal data or production endpoints.
+- A launch evaluator has no permission to deploy, alter evidence or approve its own result.
+- Security/privacy exceptions without owner, compensating control and expiry remain no-go.
+
+## Reflection questions
+
+1. Which launch claim currently has the weakest evidence?
+2. What signal would make you stop the launch within five minutes?
+3. Which architectural decision should be reversed before it becomes expensive?
+4. Where did AI assistance create leverage, and where was human judgement indispensable?
+
+## Current authoritative documentation
+
+Checked 29 October 2026:
+
+- [Google SRE: Launch Coordination Checklist](https://sre.google/sre-book/launch-checklist/)
+- [Google SRE: Reliable Product Launches at Scale](https://sre.google/sre-book/reliable-product-launches/)
+- [Google SRE: Creating a Production Launch Plan](https://sre.google/resources/practices-and-processes/production-launch-planning/)
+- [Google SRE: Production Readiness Reviews](https://sre.google/sre-book/evolving-sre-engagement-model/)
+- [OWASP Application Security Verification Standard 5.0](https://asvs.owasp.org/)
+- [DORA software delivery performance metrics](https://dora.dev/guides/dora-metrics/)
+
+<Section name="practical">
+
+## Hands-on exercise (20–25 minutes)
+
+1. Define the limited-launch scope, audience, ceilings, abort signals and named roles.
+2. Populate the nine evidence gates using only existing local or synthetic artifacts; mark unknowns `missing` rather than guessing.
+3. Implement the evaluator and at least eight tests: all-pass, noncritical failure, critical failure, missing evidence, stale evidence, future timestamp, empty owner and invalid freshness.
+4. Rehearse the 8–10 minute demo locally with synthetic data and one controlled worker failure.
+5. Write a short retrospective: three decisions to keep, two to revisit and one complexity to remove.
+6. Create the next roadmap with at most five outcomes, each with an owner, measure and evidence trigger.
+7. Record a draft no-go/limited/go recommendation in ADR-0042. Humans must approve any actual launch.
+
+## Completion checklist
+
+<Note>
+
+**Done means:** ScaleFlow has a reviewable launch decision, a demonstrated vertical slice, an honest engineering retrospective and a small evidence-based roadmap—not merely 42 completed lesson pages.
+
+</Note>
+
+</Section>

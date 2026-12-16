@@ -1,7 +1,8 @@
 {
-  "order": 4,
-  "title": "Scalable Engineering for Founders & Indie Hackers",
+  "order": 5,
+  "title": "Scalable Engineering (Advanced)",
   "short": "Scalable Engineering",
-  "description": "Architecture for a 1–3 person team, Postgres, auth, payments, queues, observability and cost control.",
-  "outcome": "Your app running with real auth, payments in test mode, one background job on a queue, error monitoring and a spend alert, plus a one-page architecture doc."
+  "level": "Advanced",
+  "description": "Measure, cache, queue, test, secure, observe, deploy and scale ScaleFlow from one user towards five million, without premature complexity.",
+  "outcome": "A production-grade release path for your app: tests, CI/CD, secrets hygiene, telemetry, safe deploys and rollbacks, plus an evidence-based architecture and capacity plan."
 }

@@ -1,0 +1,469 @@
+---
+title: "OWASP Web Security"
+day: 6
+type: video
+order: 1
+videoId: ""
+duration: "40 min"
+status: draft
+objectives: [
+    "By the end of this lesson, you can defend one ScaleFlow web request with layered controls: authenticate the caller, authorize the exact workspace object, resist CSRF, validate structured input, keep SQL parameterized, render untrusted text safely and quarantine uploaded files behind a strict policy."
+  ]
+quiz: [
+    {
+      "q": "Is the OWASP Top 10 a checklist you can tick off?",
+      "options": [
+        "Yes, complete it and you are secure",
+        "No: it is an awareness model; use it to choose gates and write tests for concrete attack paths",
+        "It is a penetration test",
+        "It is a law"
+      ],
+      "answer": 1,
+      "explain": "Treat every request as a package crossing several gates."
+    },
+    {
+      "q": "What is broken access control?",
+      "options": [
+        "A weak password",
+        "The server trusts an identifier because it came from an authenticated browser, without checking the object and tenant",
+        "A slow query",
+        "A missing index"
+      ],
+      "answer": 1,
+      "explain": "Authorise the object, not just the route, with deny-by-default helpers and explicit actions such as attachment:create."
+    },
+    {
+      "q": "What is the primary defence against SQL injection?",
+      "options": [
+        "Input validation alone",
+        "Parameterized queries, so the database receives code and data separately",
+        "A WAF",
+        "Escaping quotes by hand"
+      ],
+      "answer": 1,
+      "explain": "Parameters cannot stand in for identifiers such as an ORDER BY column; map an enum to a fixed column instead."
+    },
+    {
+      "q": "A file upload claims Content-Type image/png. What do you trust?",
+      "options": [
+        "The header",
+        "The filename",
+        "Neither: check size and file signature, use a generated quarantine key, and treat filenames and media types as lies",
+        "The extension"
+      ],
+      "answer": 2,
+      "explain": "Do not make quarantined files publicly downloadable."
+    },
+    {
+      "q": "Can a Web Application Firewall replace authorisation checks?",
+      "options": [
+        "Yes",
+        "No: it cannot decide whether Alice may modify Bob's work",
+        "Yes for uploads",
+        "Only in production"
+      ],
+      "answer": 1,
+      "explain": "No single gate replaces another."
+    }
+  ]
+checklist: [
+    "The upload threat map documents entry point, trust boundaries, protected asset and five attack paths",
+    "The bounded PNG/PDF size and signature policy and generated quarantine key are implemented",
+    "Existing session, CSRF and action-level workspace authorization run before storage",
+    "Cross-tenant, role, forged-request, SQL-like and HTML-like filename, false-MIME and oversized-file tests all fail safely",
+    "Redacted results, memory and latency observations, residual risks and approvals are recorded in docs/security"
+  ]
+---
+## Prerequisite recap
+
+ScaleFlow already has authenticated sessions, workspace membership checks, tenant-scoped PostgreSQL queries, validated API contracts and a server-only configuration boundary. Those pieces are necessary but they are not a complete web-security boundary. A request can be authenticated yet unauthorized, well typed yet malicious, or safely stored yet dangerously rendered later.
+
+The [OWASP Top 10:2025](https://owasp.org/Top10/2025/) is an awareness model, not a drop-in checklist or penetration test. Today we turn several common attack paths into one concrete request pipeline and measurable tests.
+
+## Plain-language mental model
+
+Treat every request as a package crossing several gates. Each gate answers a different question:
+
+1. **Who is calling?** Authentication establishes an identity.
+2. **May this identity perform this action on this object?** Authorization checks the resource and tenant on every request.
+3. **Did the user’s trusted page intend the state change?** CSRF defenses distinguish a deliberate same-site action from a forged browser request.
+4. **Is the structure and size acceptable?** Validation rejects malformed or excessive input before business logic.
+5. **Will interpreters treat data as data?** Parameterized SQL and contextual output encoding prevent input becoming commands or markup.
+6. **Can the file be handled safely?** Type, signature, size, storage and quarantine controls assume filenames and media types lie.
+
+No single gate replaces another. A Web Application Firewall can reduce noise, but it cannot decide whether Alice may modify Bob’s workspace.
+
+```mermaid
+flowchart TD
+    A["Untrusted upload request"] --> B["Session and CSRF gates"]
+    B --> C["Workspace authorization"]
+    C --> D["Schema and file policy"]
+    D --> E["Parameterized persistence"]
+    E --> F["Quarantine then safe delivery"]
+    B -->|deny| X["Generic safe error"]
+    C -->|deny| X
+    D -->|deny| X
+```
+
+## Core explanation
+
+### Authorization is about the object, not just the route
+
+Broken access control happens when the server trusts an identifier because it came from an authenticated browser. A URL such as `/api/workspaces/{workspaceId}/attachments` must not accept the path value as proof of membership. Resolve the session on the server, validate the identifier, then query whether that user has the required role in that specific workspace.
+
+Prefer deny-by-default policies and central helpers with an explicit action such as `attachment:create`. Do not infer access from a hidden button, a client-side role, an email domain or possession of a project ID. Tests must attempt horizontal escalation—one ordinary member using another tenant’s UUID—and vertical escalation—a viewer attempting an owner action.
+
+For objects that should be concealed, returning the same `404` for nonexistent and unauthorized resources can reduce enumeration. Log the internal reason with safe identifiers and low-cardinality fields; do not expose policy details or personal data to the caller.
+
+### Injection is an interpreter-boundary problem
+
+Validation is useful, but it is not the primary SQL-injection defense. Use parameterized queries so the database receives code and data separately. Never concatenate `workspaceId`, filenames, search text or sort expressions into SQL.
+
+Parameters cannot stand in for identifiers such as a column used in `ORDER BY`. When dynamic identifiers are necessary, map an enum to a fixed server-owned allow-list. Do not “escape” arbitrary input and call it safe.
+
+The same rule applies to shell commands, templates and URLs: use APIs that separate instructions from data. This lesson’s bounded route needs no shell process and no user-defined SQL fragment.
+
+### XSS prevention happens at the output context
+
+Stored XSS can begin with an innocent-looking filename that is saved today and rendered tomorrow. React escapes strings inserted into JSX text nodes by default. Keep names as text and avoid `dangerouslySetInnerHTML`. If rich HTML later becomes a product requirement, sanitize it with a maintained allow-list sanitizer and isolate that decision.
+
+Context matters. HTML text, attributes, JavaScript, CSS and URLs require different handling. Do not invent a universal `sanitize()` helper. Also return untrusted uploads as downloads from a separate, non-cookie origin where possible, with an allow-listed `Content-Type`, `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. A Content Security Policy is valuable defense in depth, not a substitute for safe rendering.
+
+### CSRF targets ambient credentials
+
+Browsers may attach session cookies to a cross-site request. That means authentication can help an attacker if the server cannot tell whether the user intended the mutation. Use the framework/session provider’s supported CSRF mechanism. For cookie-authenticated mutations, validate a server-bound token and the `Origin` header; set session cookies `Secure`, `HttpOnly` and an appropriate `SameSite` value.
+
+`SameSite` and Fetch Metadata headers are defense in depth, not the only control. Never use `GET` for state changes. A permissive CORS policy is not CSRF protection, and CORS is not authorization.
+
+### File upload is a hostile-content pipeline
+
+The filename, extension and browser-supplied MIME type are untrusted. Apply an allow-list based on business need, enforce a small size before reading bytes, check the file signature, generate a random storage key and store outside the executable web root. Normalize a display name only for usability; encode it at every output sink.
+
+New files should enter a `pending_scan` or quarantine state. They are not downloadable until the approved malware/content scanner marks them clean. If ScaleFlow cannot operate a scanner today, the safe current choice is to keep uploads disabled or restrict the exercise to an isolated test store. Do not silently treat “not scanned” as “clean.”
+
+## Practical ScaleFlow increment: secure attachment intake
+
+### Build now
+
+Implement a bounded `POST /api/workspaces/[workspaceId]/attachments` path for PNG and PDF files up to 5 MiB. It must use ScaleFlow’s existing session, CSRF, authorization, database and storage abstractions. The response returns metadata only; the file remains quarantined.
+
+Do not add a new authentication system, custom cryptography, public download endpoint or production scanner in this exercise.
+
+`apps/web/src/server/security/upload-policy.ts`:
+
+```tsx
+const MAX_BYTES = 5 * 1024 * 1024;
+
+const signatures = [
+  { mime: "image/png", bytes: [0x89, 0x50, 0x4e, 0x47] },
+  { mime: "application/pdf", bytes: [0x25, 0x50, 0x44, 0x46] },
+] as const;
+
+export type CheckedUpload = Readonly<{
+  body: Uint8Array;
+  detectedMime: "image/png" | "application/pdf";
+  displayName: string;
+}>;
+
+export async function checkUpload(file: File): Promise<CheckedUpload> {
+  if (file.size < 1 || file.size > MAX_BYTES) {
+    throw new Error("UPLOAD_SIZE_REJECTED");
+  }
+
+  const body = new Uint8Array(await file.arrayBuffer());
+  const match = signatures.find(({ bytes }) =>
+    bytes.every((byte, index) => body[index] === byte),
+  );
+  if (!match) throw new Error("UPLOAD_TYPE_REJECTED");
+
+  const displayName = file.name
+    .normalize("NFKC")
+    .replace(/[\\/\u0000-\u001f\u007f]/g, "_")
+    .slice(0, 120);
+
+  return { body, detectedMime: match.mime, displayName };
+}
+```
+
+This signature check is a narrow admission rule, not malware detection. A valid PDF header can still contain dangerous content. The 5 MiB bound makes reading the body in memory acceptable for this increment; enforce a matching request-size limit at the proxy/platform so oversized multipart bodies are rejected before application parsing.
+
+`apps/web/src/app/api/workspaces/[workspaceId]/attachments/route.ts`:
+
+```tsx
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { checkUpload } from "@/server/security/upload-policy";
+import { requireCsrf } from "@/server/security/csrf";
+import { requireSession } from "@/server/auth/session";
+import { requireWorkspacePermission } from "@/server/auth/workspace-policy";
+import { db } from "@/server/db";
+import { objectStore } from "@/server/storage";
+
+const paramsSchema = z.object({ workspaceId: z.string().uuid() });
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ workspaceId: string }> },
+) {
+  const session = await requireSession();
+  await requireCsrf(request, session);
+
+  const { workspaceId } = paramsSchema.parse(await context.params);
+  await requireWorkspacePermission({
+    userId: session.user.id,
+    workspaceId,
+    action: "attachment:create",
+  });
+
+  const form = await request.formData();
+  const candidate = form.get("file");
+  if (!(candidate instanceof File)) {
+    return Response.json({ code: "INVALID_UPLOAD" }, { status: 400 });
+  }
+
+  const checked = await checkUpload(candidate);
+  const attachmentId = randomUUID();
+  const storageKey = `quarantine/${workspaceId}/${attachmentId}`;
+
+  await objectStore.put(storageKey, checked.body, {
+    contentType: "application/octet-stream",
+  });
+
+  try {
+    await db.query(
+      `INSERT INTO attachments
+        (id, workspace_id, uploaded_by, storage_key, original_name,
+         detected_mime, byte_size, scan_status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending_scan')`,
+      [
+        attachmentId,
+        workspaceId,
+        session.user.id,
+        storageKey,
+        checked.displayName,
+        checked.detectedMime,
+        checked.body.byteLength,
+      ],
+    );
+  } catch (error) {
+    await objectStore.delete(storageKey);
+    throw error;
+  }
+
+  return Response.json(
+    { id: attachmentId, name: checked.displayName, status: "pending_scan" },
+    { status: 202, headers: { "Cache-Control": "no-store" } },
+  );
+}
+```
+
+Adapt names to existing repository interfaces. Do not paste this blindly: `requireCsrf`, `requireWorkspacePermission`, database transactions and object cleanup must match ScaleFlow’s real contracts. The cleanup makes this small increment reversible, but a crash between storage and database operations can still orphan an object. Track that known limitation and add an idempotent cleanup job only when real uploads justify it.
+
+Render the returned name as ordinary React text:
+
+```tsx
+<span>{attachment.name}</span>
+```
+
+Do not use `dangerouslySetInnerHTML`. When download is later enabled, authorize the workspace again, require `scan_status = 'clean'`, derive the storage key from the database, and set safe response headers. That download path is a future increment, not part of today’s build.
+
+## Attack map for the increment
+
+| Attack | Required defense | Evidence |
+| --- | --- | --- |
+| Other-tenant UUID | server-side object authorization | member of workspace A receives denial for B |
+| SQL payload in filename | parameterized insert | payload stored as text; tables remain intact |
+| HTML/script filename | React text rendering and safe headers | literal text appears; no script executes |
+| Forged cross-site form | CSRF token + exact allowed origin | request rejected before storage |
+| Double extension or false MIME | signature allow-list + random key | executable/polyglot sample rejected or quarantined |
+| Oversized body | edge/proxy and app size limits | request rejected without memory spike |
+| Malicious but valid PDF | quarantine and scanner gate | never downloadable while pending/failed |
+
+## Human responsibilities
+
+- Define which file types and sizes the product genuinely needs; fewer accepted formats mean less attack surface.
+- Approve the authorization policy, CSRF mechanism, storage permissions, scanner and retention policy.
+- Provide harmless security fixtures and isolate active testing from production and other tenants.
+- Review all AI-generated code, SQL, configuration and test output before merge.
+- Decide who can override a failed scan; default to no override and preserve an audit trail.
+- Own incident response for suspicious uploads, cross-tenant access or evidence of script execution.
+- Approve any destructive test, external scanner, penetration test or production deployment.
+
+## Exact safe prompt for Codex or Claude
+
+Copy this prompt exactly. Do not append credentials, cookies, user data or real files.
+
+```
+In the ScaleFlow repository, harden only the existing attachment-upload request boundary for Day25. First inspect existing session, CSRF, workspace-authorization, database, object-storage, error and test conventions. You may edit the existing upload route, one upload-policy module, focused tests and docs/security/day25-attachment-threat-model.md. Preserve existing public contracts unless a security bug requires a small documented change. Require server-side authentication, object-level workspace authorization, the repository's supported CSRF control, schema validation, a 5 MiB limit, PNG/PDF signature allow-list, random storage keys, parameterized SQL and pending_scan quarantine. Render names as text; do not add dangerouslySetInnerHTML. Do not create a public download path. Never read or print .env files, secrets, cookies, tokens, production data, user files or shell history. Do not access networks, cloud consoles or production systems. Do not install packages, run migrations, change infrastructure, commit, push or deploy. Use only synthetic harmless fixtures. Treat generated code as untrusted. Return inspected files, assumptions, the minimal diff, focused test commands, residual risks and every action needing human approval. Stop if a required security helper does not exist; describe the missing boundary instead of inventing a bypass.
+```
+
+## Agent permissions and verification steps
+
+### Allowed
+
+- Read tracked source, manifests, security helpers and existing test fixtures.
+- Edit only the route, policy module, focused tests and named threat-model document.
+- Run local formatter, type-checker and focused tests against disposable resources.
+- Use tiny synthetic byte arrays representing headers, not downloaded files.
+
+### Forbidden without explicit human approval
+
+- Reading runtime secrets, session cookies, `.env*`, real uploads or production records.
+- Sending payloads to external sites, scanners, live endpoints or other tenants.
+- Installing tools; changing dependencies, schemas, IAM, buckets, proxies or production headers.
+- Running a broad automated scanner, denial-of-service test or destructive payload.
+- Committing, pushing, deploying, deleting stored objects or changing access grants.
+
+### Human verification before accepting the patch
+
+1. Inspect the whole diff and reject unrelated changes or new dependencies.
+2. Trace the request order: session → CSRF → workspace authorization → parse/validate → store quarantine → parameterized metadata.
+3. Confirm the workspace ID comes from validated input but permission comes from a server-side membership lookup.
+4. Confirm object keys are generated and the original filename is never used as a path, SQL fragment or HTML.
+5. Verify errors and logs omit file bytes, cookie values, database details and personal data.
+6. Run success, failure and security tests with synthetic fixtures and a disposable database/store.
+7. Confirm the platform rejects oversized bodies before multipart parsing.
+8. Require a separate review before migrations, production storage, scanner integration or download delivery.
+
+## Security and safety risks
+
+- **Incomplete authorization:** checking membership without the required action can let viewers upload. Keep actions explicit and deny by default.
+- **TOCTOU authorization:** membership may change during a long operation. Keep intake short; sensitive finalization should reauthorize.
+- **Parser resource exhaustion:** `request.formData()` may consume the body before application size checks. Enforce edge/server limits and request timeouts.
+- **Misleading media:** signatures are weak evidence and polyglots exist. Quarantine, scan and serve as attachment from an isolated origin.
+- **Stored XSS:** a harmlessly stored name can become dangerous in an unsafe future sink. React text rendering and CSP provide complementary layers.
+- **CSRF gaps:** checking only `SameSite` or only CORS leaves assumptions about browser and authentication behavior. Use the session provider’s supported server-bound defense.
+- **SQL injection:** input validation does not make string interpolation safe. Use parameters and fixed allow-lists for identifiers.
+- **Orphaned storage:** crashes can leave an object without metadata. Use deterministic cleanup and retention policies as volume grows.
+- **Information leakage:** different errors, object IDs, scan reasons and timing can help enumeration. Return stable generic errors and keep sensitive detail in restricted logs.
+- **Security testing harm:** active payloads and load tests can disrupt systems. Use harmless fixtures, disposable environments and written authorization.
+
+<Note>
+
+**Safety rule:** AI-generated code is untrusted until a human reviews and tests it. Agents must not access real secrets or user files, attack live systems, weaken controls, change production infrastructure, run migrations, deploy or perform destructive actions without explicit approval.
+
+</Note>
+
+## Performance and scalability: one user toward five million
+
+For one user, a 5 MiB bounded server upload is simple and measurable. Record rejection latency, upload latency, process memory and orphan-cleanup count. Security checks are part of the latency budget; do not disable authorization or signature checks to improve benchmarks.
+
+At thousands of users, application-memory buffering competes with normal requests. Add proxy body limits, request timeouts, concurrency quotas, per-user/workspace rate limits and isolated scanning workers. Store quarantine objects with encryption and a lifecycle policy. Scanner backlog needs a bound and an explicit user-visible pending state.
+
+At hundreds of thousands to five million users, consider direct-to-object-storage uploads using short-lived, narrowly scoped signed requests. The application must still authorize issuance, bind the upload to workspace, size and type, and verify completion before creating usable metadata. Direct upload is not direct trust. Separate quarantine and clean buckets/prefixes, isolate scanners, make scan events idempotent and operate regional capacity with abuse controls.
+
+Build none of that distributed machinery today. It adds policy, event delivery, cleanup and consistency failure modes. Adopt it when measured throughput, memory pressure, regional requirements or scanner queues justify the change.
+
+Avoid high-cardinality metric labels such as filename, user ID or attachment ID. Useful metrics include outcome, detected type, coarse size bucket, scan status and stable route name. Keep tenant identifiers in restricted traces only when policy permits; never record file contents.
+
+## Alternatives and trade-offs
+
+| Option | Benefit | Cost or risk | ScaleFlow decision |
+| --- | --- | --- | --- |
+| No uploads yet | smallest attack surface | blocks attachment feature | safest if scanner/storage controls are absent |
+| Server-proxied bounded uploads | simple authorization and audit | app memory/bandwidth; harder at high volume | build now for PNG/PDF test intake |
+| Signed direct uploads | removes app data path | more complex authorization, finalization and cleanup | future after measured pressure |
+| Extension/MIME-only checks | cheap | attacker-controlled and easily bypassed | reject |
+| Signature check plus quarantine | useful layered gate | not malware detection | build now |
+| WAF/managed rules | filters common probes | false positives; no business authorization | future defense in depth, never primary control |
+| HTML sanitization | enables limited rich content | policy complexity and bypass maintenance | unnecessary for filenames; render as text |
+
+Record ADR-0025 only if ScaleFlow commits to an upload architecture, storage isolation model or scanner provider. The web-security gates themselves are requirements, not optional architectural style.
+
+## Tests
+
+### Success tests
+
+- An authorized workspace member uploads a small valid PNG/PDF and receives `202` with `pending_scan` metadata.
+- The object uses a generated quarantine key and metadata is inserted with parameters.
+- A clean plain filename renders as text.
+- The response is non-cacheable and exposes no storage key.
+
+### Failure tests
+
+- Missing session returns the repository’s standard unauthenticated response before body processing.
+- Missing file, zero bytes, invalid UUID, unsupported signature or file over 5 MiB is rejected.
+- Storage failure creates no database row.
+- Database failure triggers deletion of the newly stored quarantine object.
+- Scanner status `pending_scan` or `failed` cannot be downloaded.
+
+### Security tests
+
+- A member of workspace A cannot upload to workspace B by changing the UUID.
+- A viewer without `attachment:create` is denied.
+- A valid session with missing/invalid CSRF proof or unapproved origin is rejected before storage.
+- A filename containing SQL metacharacters changes no query structure or table.
+- A filename such as `<img src=x onerror=alert(1)>.png` appears as literal text and executes nothing.
+- Browser-declared `image/png` with non-PNG bytes is rejected.
+- A double extension and path segments never influence the storage key.
+- Edge configuration rejects an oversized multipart body without application-memory growth.
+- Logs and responses contain no bytes, cookie, full database error or internal storage path.
+
+Example policy tests with harmless headers:
+
+```tsx
+import { describe, expect, it } from "vitest";
+import { checkUpload } from "./upload-policy";
+
+describe("upload policy", () => {
+  it("accepts a bounded PNG signature", async () => {
+    const file = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00])],
+      "<img onerror=alert(1)>.png",
+      { type: "text/plain" },
+    );
+    const result = await checkUpload(file);
+    expect(result.detectedMime).toBe("image/png");
+    expect(result.displayName).toContain("<img");
+  });
+
+  it("rejects a claimed PNG with unknown bytes", async () => {
+    const file = new File([new Uint8Array([0x00, 0x01])], "fake.png", {
+      type: "image/png",
+    });
+    await expect(checkUpload(file)).rejects.toThrow("UPLOAD_TYPE_REJECTED");
+  });
+});
+```
+
+The first test deliberately keeps HTML-like characters as data. Safety comes from contextual rendering, not destructive filename “sanitization.” Do not open or execute generated fixtures.
+
+## Reflection questions
+
+1. Which ScaleFlow authorization decision currently relies most on a client-controlled identifier?
+2. What is the earliest layer that can reject an oversized multipart body before application memory is consumed?
+3. Why does a correct PNG signature not prove a file is safe?
+4. Where could an attachment name later enter an HTML, header, URL or log context?
+5. Which denial tests should become mandatory release gates rather than periodic manual tests?
+
+## Current authoritative documentation
+
+- [OWASP Top 10:2025](https://owasp.org/Top10/2025/) — current awareness categories for critical web-application risks.
+- [OWASP Application Security Verification Standard](https://owasp.org/projects/asvs) — testable security-control requirements.
+- [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) — deny by default and validate permissions on every request.
+- [OWASP SQL Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html) — prepared statements and allow-list guidance.
+- [OWASP Cross Site Scripting Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html) — contextual output encoding and framework guidance.
+- [OWASP CSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html) — token, origin, cookie and defense-in-depth patterns.
+- [OWASP File Upload Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html) — file validation, naming, storage and scanning controls.
+- [Next.js Route Handlers](https://nextjs.org/docs/app/getting-started/route-handlers) — request and response behavior in the App Router.
+- [MDN: Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP) — browser-enforced defense in depth against content injection.
+
+<Note>
+
+**Today’s practical assignment:** harden the ScaleFlow attachment intake with server-side object authorization, supported CSRF protection, bounded PNG/PDF signature checks, generated quarantine keys and parameterized metadata; then prove cross-tenant, injection, XSS, forged-request and hostile-file attempts fail safely.
+
+</Note>
+
+<Section name="practical">
+
+## Hands-on exercise (35–45 minutes)
+
+1. **5 minutes — threat map:** document the upload entry point, trust boundaries, protected asset, attacker goals and the five attack paths: authorization, injection, XSS, CSRF and hostile files.
+2. **12 minutes — policy:** implement the bounded PNG/PDF size/signature policy and generated quarantine key using existing conventions.
+3. **10 minutes — route gates:** connect existing session, CSRF and action-level workspace authorization before storage; keep the insert parameterized.
+4. **8 minutes — attack tests:** run cross-tenant, role, forged-request, SQL-like filename, HTML-like filename, false MIME and oversized-file tests in a disposable environment.
+5. **5 minutes — evidence:** record redacted results, memory/latency observations, residual risks and required approvals in `docs/security/day25-attachment-threat-model.md`.
+
+**Done when:** the authorized path returns quarantined metadata; every hostile path is denied at the intended layer; no file is publicly downloadable; filenames remain data; SQL stays parameterized; and logs/output contain no secret, cookie, file body, personal data or internal storage key.
+
+</Section>

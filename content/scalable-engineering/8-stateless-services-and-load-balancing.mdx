@@ -1,0 +1,413 @@
+---
+title: "Stateless Services and Load Balancing"
+day: 8
+type: video
+order: 1
+videoId: ""
+duration: "40 min"
+status: draft
+objectives: [
+    "By the end of this lesson, you can explain why a horizontally scaled web service must let any healthy instance handle the next request, remove process-local session assumptions from one ScaleFlow path, and prove that a load balancer can distribute an authenticated workflow across two instances without sticky sessions. The single concept is **stateless request handling behind a load balancer**. We will not introduce microservices, Kubernetes or global multi-region routing as implementation work today."
+  ]
+quiz: [
+    {
+      "q": "What is the invariant for stateless web instances?",
+      "options": [
+        "Each instance has its own cache",
+        "Any request can be served correctly by any healthy instance",
+        "One instance is the leader",
+        "Sticky sessions are required"
+      ],
+      "answer": 1,
+      "explain": "Authorization and business decisions must not depend on which replica answered."
+    },
+    {
+      "q": "Where must sessions, idempotency keys and job state live?",
+      "options": [
+        "Process memory",
+        "Shared durable state such as PostgreSQL or Redis, not instance memory or local disk",
+        "The load balancer",
+        "The browser only"
+      ],
+      "answer": 1,
+      "explain": "Process memory differs between replicas, disappears on restart and is not transactionally coordinated."
+    },
+    {
+      "q": "When may a cache be local to one instance?",
+      "options": [
+        "Always",
+        "Only when a miss or divergent entry cannot break correctness",
+        "Never",
+        "Only in dev"
+      ],
+      "answer": 1,
+      "explain": "Next.js self-hosting needs special attention for caches and build identity across replicas."
+    },
+    {
+      "q": "What happens to the database when you add replicas?",
+      "options": [
+        "Nothing",
+        "Connection pools multiply: a pool of 10 across four instances can consume 40 connections",
+        "The pool shrinks",
+        "Queries get faster"
+      ],
+      "answer": 1,
+      "explain": "Budget the combined pool before scaling out."
+    },
+    {
+      "q": "What test proves statelessness?",
+      "options": [
+        "A unit test",
+        "Two identical instances behind a load balancer without affinity: distribution, single-instance failure, forged-session and cross-tenant tests",
+        "A lint run",
+        "A cold start"
+      ],
+      "answer": 1,
+      "explain": "Run it locally or in an isolated environment with synthetic users."
+    }
+  ]
+checklist: [
+    "You traced the project-list request and classified each piece of state as request-local, durable, shared or cache",
+    "A process-local assumption is removed and shared session and membership state is reused",
+    "Two identical web instances run behind NGINX without affinity",
+    "Distribution, single-instance failure, forged-session and cross-tenant tests pass and cache headers were inspected",
+    "Latency, errors, instance distribution and the combined database pool budget are recorded in ADR-0029"
+  ]
+---
+## Prerequisite recap
+
+- ScaleFlow already has a Next.js/Node web application, PostgreSQL as the system of record, tenant-scoped authorization and Redis where bounded ephemeral coordination is justified.
+- Day19 separated durable job state from an SSE connection; Day20 kept tenant scope inside the search query; Day27 made user outcomes observable.
+- A load balancer can send consecutive requests from the same browser to different instances. If correctness depends on which instance receives the request, horizontal scaling is unsafe.
+- Run the proof locally or in an isolated test environment with synthetic users. Do not reuse production cookies, credentials or data.
+
+## Plain-language mental model
+
+Treat each web instance like an interchangeable checkout lane. The lane may use CPU and memory while serving the current customer, but it must not hide the customer’s account, cart or authorization state under its counter. The next request may reach another lane.
+
+“Stateless” does **not** mean the product has no state. It means application instances do not own durable or session-critical state in their local memory or filesystem. Durable truth belongs in PostgreSQL or object storage; short-lived shared coordination may belong in Redis; identity arrives in a protected cookie or token and is verified on every request.
+
+```mermaid
+flowchart TD
+    B["Browser with protected session cookie"] --> L["Load balancer"]
+    L --> A["Web instance A"]
+    L --> C["Web instance B"]
+    A --> S["Shared session and tenant data"]
+    C --> S
+    A --> T["Shared telemetry"]
+    C --> T
+```
+
+## Core explanation
+
+### The invariant: any request, any healthy instance
+
+For a given deployment version and shared dependencies, instances A and B must make the same authorization and business decision for the same request. An instance may hold immutable code, configuration and disposable caches. It must not be the only place that knows:
+
+- which user owns a session;
+- which workspace is active;
+- whether an idempotency key was used;
+- whether a job or upload exists;
+- whether a permission was revoked; or
+- which Server Action encryption/build identity applies to the deployment.
+
+Process memory disappears on restart, differs between replicas and is not transactionally coordinated. Local disk is commonly ephemeral and per-instance. A module-level `Map`, an in-process session store or a local upload path therefore creates accidental affinity: the user works only while requests keep returning to the same process.
+
+### Request state, shared state and cache
+
+Classify state before moving it:
+
+| State | Correct home | Example |
+| --- | --- | --- |
+| Request-local | Current call stack or request context | Validated input, trace ID, authenticated principal |
+| Durable business truth | PostgreSQL/object storage | Workspace membership, project, task, attachment |
+| Revocable session | Opaque cookie plus shared database/Redis record | Session ID, expiry, user ID, revocation |
+| Ephemeral coordination | Redis/queue with TTL and failure policy | Rate-limit counter, short lease, event fan-out |
+| Derived cache | Disposable local cache or coordinated shared cache | Rendered data that can be rebuilt |
+
+A cache may be local only when a miss or divergent entry cannot break correctness. Next.js self-hosting deserves special attention: its default caches can be per-instance, and revalidation must be coordinated when consistent shared results matter. Do not add a shared cache today unless ScaleFlow actually uses a feature that requires it; document the boundary and measure first.
+
+### What the load balancer does—and does not do
+
+The load balancer exposes one stable endpoint and selects a healthy backend. Round robin is simple; least-connections can help when request durations vary. Health checks prevent new traffic reaching an unready instance. Connection draining lets in-flight requests finish during replacement.
+
+It does not repair application state. If instance A stores a session in memory, sending the next request to B still fails. A readiness check also does not prove business correctness; it only answers whether the instance should receive traffic.
+
+### Affinity is a compatibility tool, not a scaling strategy
+
+Sticky sessions route a client back to the same backend using a cookie, source address or load-balancer state. They can temporarily support a legacy process-local session store, but they introduce uneven load, complicate failover and hide the real dependency. When the selected instance dies, its local session dies too.
+
+ScaleFlow’s decision today is **no application affinity**. The browser carries only an opaque protected session identifier; each instance validates it against shared session and membership data. Use short cache entries only as an optimization, never as the sole authorization source.
+
+### Failure and deployment boundaries
+
+Horizontal scaling adds states that one instance cannot reveal:
+
+- one replica is healthy and another is stale or misconfigured;
+- a rolling deployment serves two versions at once;
+- only one replica has a cache entry or local file;
+- a connection remains on a terminating instance;
+- the database or Redis pool is exhausted by the sum of all replicas.
+
+Deploy the same immutable artifact and compatible configuration to every replica. Use a deployment identifier, backward-compatible database changes and bounded connection pools. For Next.js multi-server deployments, coordinate build/server-action encryption identity and any shared caching behavior the application relies on. Version skew should fail safely rather than return another tenant’s data.
+
+## Practical ScaleFlow increment: two-instance stateless proof
+
+### Build now
+
+Create a local proof with two identical Next.js containers behind NGINX. Reuse ScaleFlow’s existing shared session repository and PostgreSQL membership check. Remove or replace any module-level session `Map` on the selected `/api/projects` read path. Do not redesign every route.
+
+The request flow should be:
+
+1. Read an opaque `scale_session` cookie.
+2. Hash the token before lookup; never store the raw token in the database or logs.
+3. Resolve the non-expired, non-revoked session in shared storage.
+4. Resolve workspace membership in the same trusted server boundary.
+5. Query projects with `workspace_id` in the SQL predicate.
+6. Return dynamic private data with `Cache-Control: private, no-store`.
+
+Illustrative server-only boundary:
+
+```tsx
+import "server-only";
+import { createHash } from "node:crypto";
+import { db } from "@/server/db";
+
+export async function requireRequestPrincipal(rawToken: string | undefined) {
+  if (!rawToken) throw new UnauthorizedError();
+  const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+
+  const row = await db.oneOrNone<{
+    user_id: string;
+    workspace_id: string;
+    role: "owner" | "member";
+  }>(`
+    SELECT s.user_id, m.workspace_id, m.role
+      FROM sessions s
+      JOIN workspace_memberships m ON m.user_id = s.user_id
+     WHERE s.token_hash = $1
+       AND s.revoked_at IS NULL
+       AND s.expires_at > now()
+       AND m.workspace_id = s.active_workspace_id
+  `, [tokenHash]);
+
+  if (!row) throw new UnauthorizedError();
+  return row;
+}
+```
+
+The exact schema and database client must come from the repository; do not invent a parallel session model if one already exists. Session lookup and project query should use bounded, parameterized operations. Do not log the raw cookie, hash or full identifiers.
+
+Add a test-only instance marker to responses so the proof can observe distribution without exposing infrastructure in production:
+
+```tsx
+export function testInstanceHeaders(env = process.env) {
+  return env.NODE_ENV === "test" && env.SCALEFLOW_INSTANCE_ID
+    ? { "x-scaleflow-test-instance": env.SCALEFLOW_INSTANCE_ID }
+    : {};
+}
+```
+
+The marker is diagnostic metadata, not state. CI must prove the header is absent in production mode.
+
+Use a minimal local upstream with no affinity:
+
+```
+upstream scaleflow_web {
+    least_conn;
+    server web_a:3000 max_fails=2 fail_timeout=10s;
+    server web_b:3000 max_fails=2 fail_timeout=10s;
+}
+
+server {
+    listen 8080;
+    location / {
+        proxy_pass http://scaleflow_web;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 30s;
+    }
+}
+```
+
+Trust forwarded headers only from the known proxy network; clients can forge them otherwise. TLS termination, public exposure, WAF rules and production load-balancer configuration are outside today’s build.
+
+### Proof procedure
+
+1. Start PostgreSQL, NGINX and two identical web images with instance IDs `web-a` and `web-b` in test mode.
+2. Create one synthetic user, workspace membership, protected session and three projects using existing fixtures.
+3. Send 20 authenticated `GET /api/projects` requests through NGINX with the same cookie.
+4. Assert every response is `200`, has the same tenant-scoped project IDs and collectively includes both test instance headers.
+5. Stop **only** `web-a` in the disposable local stack, wait for it to be removed from routing, and repeat five requests.
+6. Assert all requests still succeed through `web-b`; restart `web-a` and verify it rejoins without session recreation.
+7. Record latency, errors, instance distribution and database connections. Tear down only the named local stack.
+
+## Human responsibilities
+
+- Approve the state inventory and decide which data is correctness-critical.
+- Confirm the environment is disposable and that container stop/start commands target only the local proof.
+- Review session, cookie, authorization and proxy trust boundaries; AI may not decide acceptable authentication risk.
+- Verify that both instances use the same immutable artifact and compatible configuration without exposing secret values.
+- Approve any database schema, production load-balancer, DNS, certificate, deployment or destructive action separately.
+- Review AI-generated code and commands as untrusted until the diff and tests are independently checked.
+
+## Exact safe prompt for Codex or Claude
+
+```
+Implement one bounded ScaleFlow proof that the existing authenticated project-list path is stateless across two local web instances.
+
+Before editing, inspect the existing session/auth repository, tenant authorization, /api/projects route, container setup and tests. Report any process-local Map, local-file or per-instance cache on that path. Propose a file-level plan and stop if the current session design is unclear.
+
+Allowed:
+- Read the repository.
+- Edit only the project-list server boundary, its focused tests, a local-only NGINX/compose proof, and docs/adr/0029-stateless-web-instances.md.
+- Reuse the existing PostgreSQL/Redis session design; add no new dependency.
+- Run targeted tests, type checks, lint and the named disposable local proof.
+
+Forbidden:
+- No production, cloud, DNS, certificate, deployment or external network access.
+- Do not read, print, change or request secret values or .env files.
+- Do not weaken authentication, authorization, CSRF, cookie or tenant controls.
+- Do not add sticky sessions, a public debug endpoint, a production instance header, a new session scheme or unrelated refactors.
+- Do not run migrations, purge data, install packages, commit, push or deploy.
+- Do not stop or delete any process, container, volume or network outside the explicitly named disposable proof.
+
+Acceptance: the same synthetic session succeeds through both instances; stopping one local test instance does not end the session; cross-tenant and forged-session requests fail; production mode emits no instance header. Show changed files and the exact commands/results. Treat generated code as untrusted and request explicit human approval before any action outside this scope.
+```
+
+## Agent permissions and verification steps
+
+| Agent may | Agent must not | Human verifies |
+| --- | --- | --- |
+| Inspect auth/request code and edit the bounded proof | Invent a second auth system or modify unrelated routes | Existing session and authorization boundaries are reused |
+| Run focused tests and named local containers | Touch production, cloud or unrelated local resources | Targets and teardown names are exact and disposable |
+| Report state findings and trade-offs | Expose cookies, hashes, secrets or customer data | Outputs and telemetry contain only synthetic/redacted evidence |
+
+Verification order:
+
+1. Review every changed file; reject unrelated refactors or a production-reachable diagnostic path.
+2. Search the selected request path for module-level mutable stores, local filesystem writes and instance-only caches.
+3. Run the focused unit/integration tests, then type checking and lint.
+4. Build one artifact and run it as both replicas; compare image digest/build identifier.
+5. Run the two-instance distribution and one-instance-failure proof.
+6. Run security tests with forged, expired, revoked and cross-tenant sessions.
+7. Inspect logs for cookies, session hashes, tokens, personal data and full identifiers.
+8. Confirm production mode omits the test instance header and local proof configuration.
+9. Have a human approve ADR-0029 and the final diff.
+
+## Security and safety risks
+
+<Note>
+
+A stateless web tier does not remove authentication or tenant boundaries. Verify every request against trusted shared state, protect cookies, and treat proxy headers and AI-generated changes as untrusted.
+
+</Note>
+
+- **Session theft:** use a high-entropy opaque token in a `Secure`, `HttpOnly`, appropriately `SameSite` cookie; store only its hash server-side; rotate at login and privilege change.
+- **Cross-tenant access:** never accept `workspace_id` as authority from a cookie or header. Resolve membership server-side and include workspace scope in every query.
+- **Forwarded-header spoofing:** trust `X-Forwarded-*` only from known proxies and sanitize/overwrite inbound values at the edge.
+- **Cache leakage:** authenticated responses must not enter a shared public cache. Use private/no-store semantics unless a reviewed tenant-aware key proves isolation.
+- **Replica fingerprinting:** keep the instance header test-only; operational identity belongs in protected telemetry.
+- **Secret/key skew:** replicas need compatible server-action/session cryptography, but secret values must stay in the secret manager and out of prompts, logs and images.
+- **Connection amplification:** two replicas with a pool of 20 can open 40 database connections. Bound per-instance pools against the database budget.
+- **Unsafe failover test:** stopping a production replica without approval is an operational change. The exercise targets named disposable local containers only.
+
+## Performance and scalability: one user to five million
+
+| Scale | Build now | Measure | Future option—not today |
+| --- | --- | --- | --- |
+| 1 user | One instance; no process-local correctness state | Functional tests and cold-start behaviour | No load balancer needed |
+| 1–1,000 | Two instances behind a managed load balancer; shared sessions and bounded pools | p95 latency, error rate, health-check failures, pool use | Autoscaling after a measured threshold exists |
+| 1,000–100,000 | Horizontal autoscaling, connection draining, shared cache only where required | requests/instance, saturation, cache consistency, deployment skew | Topology-aware routing and dedicated session/cache tier |
+| 100,000–5,000,000 | Cell-based failure domains and tenant placement | regional latency, blast radius, failover time, cross-zone cost | Multi-region active-active only with explicit consistency and recovery design |
+
+Horizontal scaling raises downstream load. Capacity is not “number of replicas”; it is the minimum capacity across web CPU, database connections/queries, Redis, queues and external providers. Add replicas only when a measured bottleneck and SLO justify them. Use Little’s Law as a reasonableness check: concurrent work is approximately arrival rate × average service time.
+
+## Alternatives and trade-offs
+
+| Option | Benefit | Cost/risk | ScaleFlow decision |
+| --- | --- | --- | --- |
+| In-process sessions | Simple for one process | Lost on restart; unsafe across replicas | Reject |
+| Sticky sessions | Fast legacy compatibility | Uneven load and fragile failover; hides state coupling | Reject for the target design |
+| Self-contained signed token | No session lookup | Revocation and stale authorization are harder; payload travels on every request | Use only for small, short-lived claims with a defined revocation model |
+| Opaque cookie + PostgreSQL session | Clear revocation and durable authority | Database lookup per uncached request | Use now, with measured short caching if needed |
+| Opaque cookie + Redis session | Low-latency shared lookup and TTL | Extra dependency and durability decisions | Future optimization after measurement |
+| Local Next.js cache | Simple and fast | Per-instance divergence for coordinated revalidation | Keep only where correctness is unaffected; add shared handler when evidence requires it |
+
+Record ADR-0029: ScaleFlow web instances are interchangeable; correctness-critical state is shared, affinity is not required, and per-instance caches remain disposable. Define reversal signals, such as a documented third-party component that cannot yet externalize session state.
+
+## Tests and acceptance criteria
+
+### Success tests
+
+- The same protected synthetic session receives correct project results from both `web-a` and `web-b`.
+- Twenty requests show both backends with zero authentication or tenant mismatches.
+- After one named local instance stops, five further requests succeed without signing in again.
+- Restarted/replaced instances require no local state recovery.
+- Both replicas use the same artifact and compatible deployment identity.
+
+### Failure tests
+
+- An unready instance receives no new traffic.
+- A database/session-store outage fails closed with a bounded error; it does not create an anonymous or over-privileged session.
+- An expired or revoked session returns `401` from either replica.
+- Rolling version skew produces a safe retry/refresh path, not corrupt state or a cross-tenant response.
+- Pool exhaustion is bounded by timeout/backpressure rather than unbounded connection creation.
+
+### Security tests
+
+- A forged or modified cookie fails identically on both instances.
+- A valid user cannot select another workspace by changing a header, query parameter or body field.
+- Authenticated responses are not publicly cacheable.
+- Direct client-supplied forwarded headers cannot change the trusted scheme, client identity or authorization decision.
+- Session tokens/hashes and personal data do not appear in logs, traces or agent output.
+- The test instance header and local NGINX proof are absent from production behaviour.
+
+## Completion contract
+
+- [ ]  Explain horizontal scaling, affinity and shared-session trade-offs in plain language.
+- [ ]  Demonstrate the same authenticated request through two interchangeable instances.
+- [ ]  Remove one process-local correctness dependency from the selected path.
+- [ ]  Prove success, instance failure, forged-session and tenant-isolation behaviour.
+- [ ]  Measure latency/distribution and calculate the combined connection budget.
+- [ ]  Record ADR-0029 and obtain human review of AI-generated changes.
+
+## Reflection questions
+
+1. Which ScaleFlow state would break correctness if it lived only in one process?
+2. What evidence proves affinity is unnecessary rather than merely disabled?
+3. If the shared session store fails, what is the safest user-visible behaviour?
+4. How does doubling web replicas change the PostgreSQL connection budget?
+5. Which cache entries can safely diverge, and which require coordination?
+
+## Current authoritative documentation
+
+- [The Twelve-Factor App — Processes](https://12factor.net/processes) — stateless, share-nothing processes and durable backing services.
+- [Next.js — Self-hosting](https://nextjs.org/docs/app/guides/self-hosting) — reverse proxies, multi-server deployment identity and shared-cache considerations.
+- [NGINX — Using nginx as an HTTP load balancer](https://nginx.org/en/docs/http/load_balancing.html) — upstream distribution and load-balancing methods.
+- [Kubernetes — Service](https://kubernetes.io/docs/concepts/services-networking/service/) — one stable service endpoint backed by changing application instances.
+- [MDN — Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie) — `Secure`, `HttpOnly`, `SameSite`, expiry and cookie scope.
+- [PostgreSQL — Connection settings](https://www.postgresql.org/docs/current/runtime-config-connection.html) — server connection limits used for the combined pool budget.
+
+<Note>
+
+**Definition of done:** two identical local web instances serve the same tenant-scoped authenticated workflow without affinity, one instance can disappear without losing the session, failure and security paths fail safely, and ADR-0029 records where all correctness-critical state lives.
+
+</Note>
+
+<Section name="practical">
+
+## Hands-on exercise (30–45 minutes)
+
+1. **5 minutes — inventory:** trace the project-list request and classify each piece of state as request-local, durable, shared ephemeral or cache.
+2. **10 minutes — implement:** remove the selected process-local assumption, reuse shared session/membership state and add the test-only instance marker.
+3. **8 minutes — balance:** run two identical local web instances behind NGINX without affinity.
+4. **8 minutes — verify:** run distribution, single-instance failure, forged-session and cross-tenant tests; inspect cache headers and logs.
+5. **5 minutes — measure and decide:** capture latency, errors, instance distribution and combined DB pool budget; write ADR-0029.
+
+Deliverables: bounded diff, state inventory, two-instance evidence, failure/security results, pool calculation and ADR. Stop if the current auth design, target containers or isolation cannot be verified.
+
+</Section>

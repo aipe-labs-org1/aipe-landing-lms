@@ -1,0 +1,430 @@
+---
+title: "Sessions Cookies CSRF and XSS"
+day: 9
+type: video
+order: 1
+videoId: ""
+duration: "35–45 min"
+status: draft
+objectives: [
+    "By the end, you can explain the browser/session trust boundary and harden ScaleFlow’s authenticated project mutation with verified cookie attributes, same-origin CSRF controls and safe React output handling. <Note> **Today’s boundary:** protect the session-bearing browser request. Authentication was Day08; workspace permissions are Day10. CSRF and XSS are related because XSS can act as the signed-in user, but today’s single concept is preserving the integrity of an authenticated browser session. </Note>"
+  ]
+quiz: [
+    {
+      "q": "What does the HttpOnly cookie attribute do?",
+      "options": [
+        "Forces HTTPS",
+        "Stops client JavaScript reading the cookie, though authenticated requests still include it",
+        "Blocks CSRF entirely",
+        "Makes the cookie permanent"
+      ],
+      "answer": 1,
+      "explain": "HttpOnly limits theft by a script reading document.cookie. It does not stop an injected script from sending authenticated requests."
+    },
+    {
+      "q": "Why is SameSite alone not enough against CSRF?",
+      "options": [
+        "It is defence in depth, so add an explicit same-origin check on mutations",
+        "It never works",
+        "It breaks sign-in",
+        "It only applies to GET"
+      ],
+      "answer": 0,
+      "explain": "Combine SameSite with an exact Origin check, Sec-Fetch-Site and a required custom header."
+    },
+    {
+      "q": "How does React help against XSS in `{project.name}`?",
+      "options": [
+        "It escapes string children so text stays data",
+        "It blocks all scripts",
+        "It sanitizes HTML",
+        "It encrypts text"
+      ],
+      "answer": 0,
+      "explain": "Keep user content in that data context. Avoid dangerouslySetInnerHTML unless a reviewed sanitizer is in place."
+    },
+    {
+      "q": "Is the custom CSRF header a secret?",
+      "options": [
+        "Yes, rotate it daily",
+        "No: its value is that setting it triggers the browser's cross-origin controls",
+        "Yes, store it in a cookie",
+        "It replaces the session"
+      ],
+      "answer": 1,
+      "explain": "A cross-origin page cannot add the header unless ScaleFlow deliberately allows it via CORS, which stays disabled."
+    },
+    {
+      "q": "Where must a session token never be copied?",
+      "options": [
+        "Only the database",
+        "Application state, local storage, analytics, error reports or AI prompts",
+        "Nowhere is safe",
+        "The Authorization header"
+      ],
+      "answer": 1,
+      "explain": "A session is a capability: anyone holding it can act as the user."
+    }
+  ]
+checklist: [
+    "Baseline authenticated project creation and latency are captured",
+    "Session cookie attributes were observed over HTTPS without copying the value",
+    "APP_ORIGIN is in .env.example and rejectUntrustedMutation() runs before parsing or writing",
+    "The typed client sends JSON plus the custom non-secret header",
+    "All success, failure and security cases ran and the database was inspected after rejected requests",
+    "ADR-0009 is written and the diff is reviewed (no deploy)"
+  ]
+---
+## Prerequisite recap
+
+- Auth.js establishes an authenticated subject and exposes it through server-side `auth()`.
+- `/projects` and `POST /api/projects` verify identity on the server.
+- The project API already validates input and returns stable problem details.
+- A browser automatically attaches matching cookies; neither a cookie nor a hidden UI button proves that a mutation was intentionally initiated by ScaleFlow.
+
+## Plain-language mental model
+
+A session cookie is a temporary claim ticket. The browser carries it automatically, so three distinct questions matter:
+
+1. **Can another script steal the ticket?** Use `HttpOnly`, avoid XSS sinks and never log the cookie.
+2. **Can another site make the browser spend the ticket?** Use `SameSite` plus an explicit same-origin mutation check; `SameSite` alone is defense in depth.
+3. **Can hostile stored text become browser code?** Keep it as data and let React escape it; raw HTML needs a separately reviewed sanitizer and policy.
+
+`Secure` protects cookie transport over HTTPS. `HttpOnly` blocks direct JavaScript reads, but an injected script can still send authenticated requests. CSRF defenses stop cross-site requests, but same-origin XSS can satisfy them. These controls overlap; none replaces the others.
+
+## Browser trust flow
+
+```mermaid
+flowchart LR
+    E["Evil site"] -->|"Cross-site mutation"| G["Origin and header guard"]
+    B["ScaleFlow UI"] -->|"Same-origin JSON + session cookie"| G
+    G -->|"Reject"| X["403 no write"]
+    G -->|"Accept"| A["Auth.js identity check"]
+    A --> V["Runtime validation"]
+    V --> D["PostgreSQL mutation"]
+    D --> R["React escaped text output"]
+```
+
+## Core explanation
+
+### The session is a capability
+
+Anyone who can use a valid session can act with that session’s authority. Therefore:
+
+- Session identifiers must be unpredictable, confidential and short-lived enough for the risk.
+- Sign-in should create or rotate authentication state; sign-out must invalidate or expire it.
+- Cookie scope should be no wider than required. Avoid a broad `Domain` attribute unless subdomain sharing is an explicit, reviewed requirement.
+- Framework defaults are not assumptions: observe the actual `Set-Cookie` header in an HTTPS test environment and record the evidence.
+
+### Cookie attributes
+
+- **Secure:** cookie is sent only over HTTPS, except browser [localhost](http://localhost) handling.
+- **HttpOnly:** client JavaScript cannot read the cookie through `document.cookie`; authenticated requests still include it.
+- **SameSite=Lax or Strict:** reduces cross-site cookie attachment. Strict is stronger but can disrupt legitimate provider redirects; use the maintained framework’s documented setting and test the OAuth flow.
+- **Host-only scope:** omitting `Domain` reduces cross-subdomain exposure. A supported `__Host-` prefix additionally requires `Secure`, `Path=/` and no `Domain`.
+- **Expiry:** limit exposure while preserving usable sign-in. Re-authenticate sensitive actions according to risk.
+
+Do not copy session tokens into application state, local storage, analytics, error reports or AI prompts. Do not hand-roll session cryptography.
+
+### CSRF: authority without intent
+
+A hostile site can submit a form to ScaleFlow while the victim is signed in. Because cookies are automatic, the server must distinguish a ScaleFlow mutation from a cross-site request.
+
+For the existing JSON Route Handler, use layered, non-secret evidence:
+
+- Require an exact, configured public `Origin` for state-changing requests.
+- Reject `Sec-Fetch-Site: cross-site` when the browser supplies Fetch Metadata.
+- Require `Content-Type: application/json` and a custom header. A cross-origin page cannot set that header unless ScaleFlow deliberately grants it through CORS.
+- Keep CORS disabled for this same-origin API.
+- Verify the Auth.js identity and later the resource permission independently.
+
+The custom header is not a secret. It is valuable because setting it triggers the browser’s cross-origin controls. Non-browser API clients need a separately designed authentication contract; do not weaken browser protections to accommodate them.
+
+### XSS: hostile data becoming code
+
+React escapes string children when you render `{project.name}`. Keep user content in that safe data context. Avoid `dangerouslySetInnerHTML`, `innerHTML`, `eval`, string-built scripts and unvalidated URLs. Input validation is useful for business rules, but context-aware output handling is the XSS boundary.
+
+If rich text becomes a real requirement, introduce a maintained sanitizer, a narrow allowlist, Trusted Types and a tested Content Security Policy as a separate design. Do not add rich HTML today.
+
+## Practical ScaleFlow increment
+
+### Build now
+
+Audit the Auth.js session cookie in an HTTPS test environment, add one reusable same-origin mutation guard to `POST /api/projects`, send the required header from the existing client, and render persisted project fields only as React text.
+
+### 1. Declare the public origin safely
+
+Add a non-secret variable name to `.env.example`:
+
+```
+APP_ORIGIN=https://scaleflow.test
+```
+
+Validate it once at server startup or module load. Production must use the externally visible HTTPS origin, not an internal proxy host. Never derive the trust decision solely from an attacker-controlled `Host` header.
+
+### 2. Add the mutation guard
+
+`apps/web/lib/security/trusted-mutation.ts`
+
+```tsx
+import "server-only";
+
+function problem(status: number, title: string) {
+  return Response.json(
+    { type: "about:blank", title, status },
+    { status },
+  );
+}
+
+export function rejectUntrustedMutation(
+  request: Request,
+  expectedOrigin: string,
+): Response | null {
+  const origin = request.headers.get("origin");
+  const fetchSite = request.headers.get("sec-fetch-site");
+  const contentType = request.headers.get("content-type") ?? "";
+  const csrfHeader = request.headers.get("x-csrf-protection");
+
+  if (fetchSite === "cross-site") return problem(403, "Forbidden");
+  if (!origin || origin !== expectedOrigin) return problem(403, "Forbidden");
+  if (csrfHeader !== "1") return problem(403, "Forbidden");
+  if (!contentType.startsWith("application/json")) {
+    return problem(415, "Unsupported Media Type");
+  }
+  return null;
+}
+```
+
+The generic response avoids exposing which check failed. Do not log cookies, request bodies or tokens while diagnosing a rejection.
+
+### 3. Enforce it before parsing or writing
+
+At the start of the existing project `POST` Route Handler:
+
+```tsx
+const expectedOrigin = process.env.APP_ORIGIN;
+if (!expectedOrigin) {
+  return Response.json(
+    { type: "about:blank", title: "Service unavailable", status: 503 },
+    { status: 503 },
+  );
+}
+
+const rejected = rejectUntrustedMutation(request, expectedOrigin);
+if (rejected) return rejected;
+
+const identity = await getIdentity();
+if (!identity) {
+  return Response.json(
+    { type: "about:blank", title: "Unauthorized", status: 401 },
+    { status: 401 },
+  );
+}
+// Then parse, validate and persist the bounded payload.
+```
+
+Fail closed when the expected origin is missing. Keep the identity check even after the CSRF check: request integrity and authentication answer different questions.
+
+### 4. Send the intentional-mutation signal
+
+In the existing typed client:
+
+```tsx
+await fetch("/api/projects", {
+  method: "POST",
+  credentials: "same-origin",
+  headers: {
+    "content-type": "application/json",
+    "x-csrf-protection": "1",
+  },
+  body: JSON.stringify(input),
+});
+```
+
+Do not add permissive `Access-Control-Allow-Origin` headers. If the architecture later needs cross-origin clients, design that contract independently.
+
+### 5. Preserve React’s safe output path
+
+```tsx
+export function ProjectCard({ project }: { project: Project }) {
+  return (
+    <article>
+      <h2>{project.name}</h2>
+      <p>{project.description}</p>
+    </article>
+  );
+}
+```
+
+Do not replace these children with `dangerouslySetInnerHTML`. Test with hostile-looking strings and verify they appear as text rather than executable markup.
+
+### 6. Audit rather than override Auth.js cookies
+
+Using browser developer tools or Playwright against an HTTPS test deployment, verify the observed session cookie is `Secure`, `HttpOnly`, explicitly `SameSite=Lax` or `Strict`, appropriately scoped and absent from client JavaScript. Confirm sign-out removes access. If the evidence does not match the framework’s current documented behavior, stop and review the pinned version/configuration; do not invent cookie values or cryptography.
+
+## Human responsibilities
+
+- Decide the canonical public origin for each environment and review reverse-proxy forwarding.
+- Inspect actual cookie attributes over HTTPS and confirm the provider callback still works.
+- Keep all session values, auth secrets and provider credentials outside code, prompts, logs and screenshots.
+- Review every state-changing endpoint; a guard on one route does not protect another.
+- Decide acceptable session duration, concurrent-session and re-authentication policy based on risk.
+- Approve any dependency/configuration change, external security test, production action or destructive operation.
+
+## Exact safe prompt for Codex or Claude
+
+```
+Implement only Day09 browser-session hardening in the ScaleFlow repository.
+
+Scope: audit the current Auth.js cookie behavior without reading or printing cookie values; add a server-only exact-origin/custom-header guard for POST /api/projects; require JSON; update the existing typed client to send x-csrf-protection: 1; ensure stored project strings render only as ordinary React children; add focused tests and ADR-0009.
+
+Do not change the authentication provider, session cryptography, cookie values, RBAC, multi-tenancy, database schema, CORS policy, infrastructure or deployment. Do not add raw HTML, a rich-text sanitizer, Redis, a new dependency or a custom token system. Do not request, open, copy, log or expose secrets, .env contents, cookies or access tokens.
+
+Permissions: read repository files; edit only the existing project Route Handler/client/view, one server-only security helper, related tests, .env.example and docs/adr/0009-browser-session-boundary.md; run local type-check, lint and focused tests using synthetic headers and identities. Ask before package installation, lockfile changes, network access, browser access to a real account, migrations, commits, pushes or deployments.
+
+Requirements: fail closed if APP_ORIGIN is absent; compare Origin exactly with the configured origin; reject Sec-Fetch-Site cross-site; require JSON plus x-csrf-protection: 1; retain the server identity and input-validation checks; return generic stable problem details; never log sensitive request data; keep CORS closed; include success, failure and security tests. Treat all generated code as an untrusted draft. Finish with changed files, commands/results, assumptions and a security review checklist. Do not commit or deploy.
+```
+
+## Agent permissions and verification
+
+### Allowed without further approval
+
+- Read the named application and test files.
+- Propose and apply the bounded diff.
+- Run offline type-check, lint and focused tests with synthetic data.
+
+### Explicit approval required
+
+- Installing packages or altering the lockfile.
+- Reading any `.env`, browser cookie value, real account or external service.
+- Changing Auth.js cookie/session internals, CORS, proxy, infrastructure or database schema.
+- Commit, push, deploy, destructive actions or active testing against production.
+
+### Human verification steps
+
+1. Review every changed line and verify the guard runs before body parsing and writes.
+2. Confirm `APP_ORIGIN` is explicit per environment and uses public HTTPS in deployed environments.
+3. Search for `dangerouslySetInnerHTML`, `innerHTML`, `eval`, permissive CORS and sensitive logging.
+4. Inspect cookie **attributes only**; do not capture or share the value.
+5. Run the negative cross-origin and hostile-output cases, then verify no database write occurred.
+6. Review ADR-0009 before merge and keep production deployment separately approved.
+
+## Security and safety risks
+
+- **Cookie theft:** `HttpOnly` reduces direct reads but does not stop an injected script from acting through the browser.
+- **CSRF:** `SameSite` is defense in depth, not a complete replacement for request-level verification.
+- **XSS:** unsafe DOM/HTML sinks can bypass CSRF controls from the trusted origin. Keep untrusted values as React text.
+- **CORS regression:** allowing an attacker-controlled origin and credentials can defeat the custom-header boundary.
+- **Origin mistakes:** trusting a raw Host header or incorrect proxy origin can allow bypass or break valid traffic.
+- **Session fixation/replay:** verify framework rotation/invalidation behavior; never accept a session identifier supplied in a URL.
+- **Sensitive telemetry:** cookies, tokens, full headers and provider payloads must not enter logs, traces or analytics.
+- **Availability:** strict checks can reject legitimate traffic when environment/proxy configuration is wrong; fail closed, alert and fix configuration rather than bypassing the control.
+
+Cookie settings, CSRF checks and output escaping are complementary. A pass in one test category does not prove the others.
+
+## Performance and scalability
+
+### One user: build now
+
+- The origin/header checks are constant-time string comparisons and should add negligible latency.
+- Measure the full authenticated POST path before and after the guard with at least 30 local requests.
+
+### Toward 1,000 users
+
+- Count allow/deny outcomes by coarse reason without storing personal or secret data.
+- Alert on sudden rejection spikes, which may indicate attack traffic or proxy misconfiguration.
+- Keep session verification bounded and avoid repeated database lookups in one request.
+
+### 100,000 to 5,000,000 users: future options only
+
+- Enforce equivalent checks consistently at every regional entry point without trusting spoofable forwarding headers.
+- Use central configuration distribution for allowed origins and rotation policies.
+- Add an edge/WAF layer, rate limits and a strict nonce-based Content Security Policy after compatibility testing.
+- Capacity-plan revocation/session storage and propagate invalidations to meet a defined security SLO.
+
+Do not introduce Redis, an edge gateway or multi-region session replication today without measured need.
+
+## Alternatives and trade-offs
+
+| Approach | Strength | Trade-off | Today |
+| --- | --- | --- | --- |
+| Exact Origin + custom header + SameSite | Small, explicit fit for same-origin JSON API | Requires canonical origin and closed CORS | Build |
+| Synchronizer CSRF token | Strong framework-independent request token | Token lifecycle and storage complexity | Use if framework/architecture requires it |
+| Server Action | Next.js compares request Origin and Host | Migration changes the existing API contract; missing Origin is allowed with warning | Evaluate separately |
+| SameSite alone | Low-effort browser defense | Not a complete CSRF control and affected by flow requirements | Reject as sole defense |
+| Raw HTML rendering | Supports rich content | Creates sanitizer, policy and supply-chain obligations | Not now |
+
+## Tests and acceptance criteria
+
+### Success tests
+
+- Same-origin authenticated JSON request with the required header creates one project.
+- Existing runtime validation and server-derived identity still run.
+- Project strings containing `<`, `>`, quotes and ampersands display exactly as text.
+- Observed HTTPS session cookie has reviewed `Secure`, `HttpOnly`, `SameSite` and scope attributes.
+
+### Failure tests
+
+- Missing `APP_ORIGIN` returns `503` and writes nothing.
+- Missing/wrong Origin, missing custom header or `Sec-Fetch-Site: cross-site` returns `403` and writes nothing.
+- Non-JSON content returns `415` and writes nothing.
+- Missing/invalid session returns `401` after the request-integrity checks.
+
+### Security tests
+
+- A cross-site HTML form cannot create a project.
+- A simulated cross-origin fetch cannot pass preflight because the API grants no attacker origin.
+- `<img src=x onerror=alert(1)>` persists as data and renders as visible text; no handler executes.
+- Session cookie cannot be read through `document.cookie`; tests never print its value.
+- Sign-out prevents subsequent mutation with the old browser state.
+- Logs and traces contain no cookie, token, full auth header or submitted hostile payload.
+
+## Reflection questions
+
+1. Why can an `HttpOnly` cookie still be used by an XSS payload?
+2. What property of a custom request header makes it useful against cross-site requests?
+3. Why is `SameSite=Lax` insufficient as the only CSRF defense?
+4. Where could project text leave React’s safe string context in a future feature?
+
+## Current authoritative documentation
+
+- [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
+- [OWASP CSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+- [OWASP XSS Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html)
+- [MDN Set-Cookie reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)
+- [React DOM common components and raw HTML warning](https://react.dev/reference/react-dom/components/common)
+- [Next.js Server Actions security configuration](https://nextjs.org/docs/app/api-reference/config/next-config-js/serverActions)
+- [Next.js Content Security Policy guide](https://nextjs.org/docs/app/guides/content-security-policy)
+
+## Completion contract
+
+- [x]  Explain the concept in plain language
+- [x]  Draw the relevant Mermaid model
+- [x]  Implement one bounded product increment
+- [x]  Use Codex or Claude with explicit scope and permissions
+- [x]  Test success, failure and security paths
+- [x]  Measure or reason about performance and scale
+- [x]  Record trade-offs and an ADR when the choice is durable
+
+<Note>
+
+Treat AI-generated security code as an untrusted draft. Review and test every path. Never place secrets, cookie values or tokens in prompts or content. Production and destructive actions require explicit human approval.
+
+</Note>
+
+<Section name="practical">
+
+## Hands-on exercise
+
+1. Capture the baseline authenticated project-creation test and latency.
+2. Inspect the Auth.js session cookie attributes in an HTTPS test environment without copying its value.
+3. Add `APP_ORIGIN` to `.env.example` and configure a synthetic local value outside AI context.
+4. Implement `rejectUntrustedMutation()` and call it before parsing/writing.
+5. Update the typed client with JSON and the custom non-secret header.
+6. Confirm the project UI uses ordinary React children only.
+7. Run every success, failure and security case above and inspect the database after rejected requests.
+8. Record latency before/after and the observed cookie attributes.
+9. Write `docs/adr/0009-browser-session-boundary.md` with assumptions, alternatives, consequences and reversal signals.
+10. Review the diff manually; do not deploy.
+
+</Section>

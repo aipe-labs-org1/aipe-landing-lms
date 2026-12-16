@@ -1,0 +1,389 @@
+---
+title: "Serverless Containers and Kubernetes Tradeoffs"
+day: 10
+type: video
+order: 2
+videoId: ""
+duration: "35–45 min"
+status: draft
+objectives: [
+    "Select ScaleFlow’s compute model from measured workload shape and team operating capacity, then record a reversible decision comparing managed serverless functions, managed containers and Kubernetes. By the end, you can defend why ScaleFlow should run its web/API and worker containers on a managed container platform now, identify the evidence that would justify Kubernetes later, and test the application contract that keeps migration possible."
+  ]
+quiz: [
+    {
+      "q": "What is the best platform, according to the lesson?",
+      "options": [
+        "The most capable one",
+        "The least operationally expensive option that satisfies the workload's measured requirements",
+        "Kubernetes",
+        "Serverless functions"
+      ],
+      "answer": 1,
+      "explain": "Compute platforms sell different amounts of operational responsibility."
+    },
+    {
+      "q": "What should you capture before naming a platform?",
+      "options": [
+        "A vendor preference",
+        "Workload shape: invocation, duration and concurrency, latency tolerance, state, networking, operations and economics",
+        "A logo",
+        "Team size only"
+      ],
+      "answer": 1,
+      "explain": "Describe the workload first, then choose."
+    },
+    {
+      "q": "What does Kubernetes give you, and what does it cost?",
+      "options": [
+        "Free reliability",
+        "Powerful scheduling, rollout and service-discovery primitives, with significant operational responsibility",
+        "Cheaper compute always",
+        "Nothing"
+      ],
+      "answer": 1,
+      "explain": "Adopt it when evidence shows managed containers cannot satisfy a real requirement."
+    },
+    {
+      "q": "What platform does ScaleFlow's decision select for web/API and workers?",
+      "options": [
+        "Kubernetes for everything",
+        "Managed containers, with an exit path if evidence changes",
+        "Only serverless functions",
+        "Bare VMs"
+      ],
+      "answer": 1,
+      "explain": "Days 36 and 37 build on this choice (Terraform modules and container revisions)."
+    },
+    {
+      "q": "Why does autoscaling need Day 33's admission controls?",
+      "options": [
+        "It does not",
+        "Without them, scaling out multiplies downstream cost and database connections without limit",
+        "They are the same thing",
+        "Autoscaling is free"
+      ],
+      "answer": 1,
+      "explain": "Scaling must stay bounded by concurrency and budget controls."
+    }
+  ]
+checklist: [
+    "Each ScaleFlow workload (web/API, background worker) is described by its invocation, duration, latency, state, networking, operations and economics",
+    "A comparison of managed functions, managed containers and Kubernetes is written against those shapes",
+    "The decision is recorded with the evidence used and a reversal trigger",
+    "ADR-0034 is written and no infrastructure is deployed"
+  ]
+---
+## Prerequisite recap
+
+- Day01 chose a modular monolith until evidence earns more distributed complexity.
+- Day19 separated interactive requests from idempotent background jobs.
+- Day27 established SLOs and telemetry, which provide the latency and failure evidence required for a platform decision.
+- Day29 removed process-local durable state so instances can be replaced or scaled.
+- Day33 added admission and concurrency controls so autoscaling does not become unlimited downstream cost.
+
+## Plain-language mental model
+
+Compute platforms sell different amounts of **operational responsibility**.
+
+- A managed function accepts a handler and event contract; the provider owns most runtime scheduling.
+- A managed container accepts a container plus CPU, memory, networking and scaling settings; the provider owns hosts and much of orchestration.
+- Kubernetes accepts desired state for containers and exposes powerful primitives for scheduling, rollout, service discovery and policy; your team still owns a platform assembled from those primitives.
+
+The best platform is not the most capable one. It is the least operationally expensive option that satisfies the workload’s runtime, latency, isolation, networking, portability and reliability requirements.
+
+```mermaid
+flowchart TD
+    W["Profile workload and SLO"] --> F{"Short event handler?"}
+    F -->|yes| S["Managed function"]
+    F -->|no| C{"Needs custom orchestration?"}
+    C -->|no| M["Managed container"]
+    C -->|yes| K["Managed Kubernetes"]
+    M --> R["Measure and revisit"]
+    S --> R
+    K --> R
+```
+
+## Practical ScaleFlow increment
+
+### Decision for today
+
+Adopt **managed serverless containers** for ScaleFlow’s Node/Next.js web/API and Python worker. Keep PostgreSQL, Redis, queues and object storage managed and external. Use a managed function only for a future truly isolated short event handler. Do not introduce Kubernetes now.
+
+### Build now
+
+1. Create docs/adr/`0034-compute-platform.md` using the decision record below.
+2. Create ops/workload-profiles.json for the web and worker with measured or explicitly estimated duration, concurrency, CPU, memory, cold-start tolerance and shutdown grace.
+3. Enforce one portable container contract: non-root process, read-only image, external state, health/readiness endpoints, structured logs, SIGTERM handling and explicit CPU/memory/concurrency.
+4. Run the same image locally with a read-only root filesystem, dropped capabilities and a temporary writable directory.
+5. Record startup time, idle memory, one-request latency and graceful-shutdown result.
+
+### Future scaling option — do not build today
+
+Do not create a cluster, Helm chart, operators, service mesh or custom platform. Reconsider managed Kubernetes only after the evidence gates in ADR-0034 are met and a named team owns the platform lifecycle.
+
+### Bounded workload-profile model
+
+```tsx
+type WorkloadProfile = {
+  name: "web" | "worker";
+  trigger: "http" | "queue";
+  maxRunSeconds: number;
+  coldStartBudgetMs: number;
+  sustainedUtilization: number;
+  needsPrivilegedHost: boolean;
+  needsCustomScheduling: boolean;
+  independentlyDeployedServices: number;
+};
+
+export function recommend(profile: WorkloadProfile) {
+  if (profile.needsPrivilegedHost || profile.needsCustomScheduling) {
+    return "evaluate-managed-kubernetes" as const;
+  }
+  if (
+    profile.trigger !== "http" &&
+    profile.maxRunSeconds <= 60 &&
+    profile.independentlyDeployedServices === 1
+  ) {
+    return "evaluate-managed-function" as const;
+  }
+  return "managed-container" as const;
+}
+```
+
+This function makes assumptions visible; it is not a procurement engine. A human reviews the profile, SLOs, pricing, regional availability, compliance and team skills.
+
+### Bounded Node.js termination contract
+
+```tsx
+let draining = false;
+
+export function readiness() {
+  return draining
+    ? new Response("draining", { status: 503 })
+    : new Response("ready", { status: 200 });
+}
+
+process.on("SIGTERM", async () => {
+  draining = true;
+  const deadline = setTimeout(() => process.exit(1), 25_000);
+  deadline.unref();
+  await stopAcceptingJobs();
+  await finishOrReleaseInFlightWork();
+  await closeDatabasePool();
+  process.exit(0);
+});
+```
+
+The worker must make interrupted jobs safe through leases, idempotency and retry; shutdown code cannot guarantee that a process receives unlimited time.
+
+## Human responsibilities
+
+- Validate workload profiles with measurements rather than optimistic estimates.
+- Price at least one representative steady period and one burst, including observability, networking, support and engineer time.
+- Confirm regional availability, data residency, quotas, runtime limits and support requirements.
+- Assign ownership for deployments, IAM, patching boundaries, capacity, on-call, rollback and provider incidents.
+- Approve any cloud resource, Kubernetes cluster, IAM, network or production deployment change.
+- Review all AI-generated files, commands and test evidence; generated code is untrusted until independently verified.
+
+## Safe Codex or Claude prompt
+
+```
+Prepare only the Day34 ScaleFlow compute-decision evidence.
+
+Scope:
+- Create docs/adr/0034-compute-platform.md and ops/workload-profiles.json.
+- Add focused unit tests for the supplied pure TypeScript recommend function.
+- Inspect existing Dockerfiles and health/shutdown code read-only; propose a patch separately if the contract is incomplete.
+- Record assumptions as UNKNOWN where no measurement exists.
+- Recommend managed containers for the current web/API and worker only if the profiles support it.
+- List explicit evidence gates for reconsidering functions or managed Kubernetes.
+
+Do not access cloud accounts, the network, credentials, .env files or production data. Do not install tools, change dependencies, Dockerfiles, CI/CD, Terraform, Kubernetes manifests, IAM, networking or deployments. Do not create a cluster, registry or cloud resource. Do not run containers with privileged mode or mount the host socket. Show the proposed files first. Run only the scoped unit/type tests and return the diff, assumptions and evidence gaps for human review. Treat every output as an untrusted draft.
+```
+
+## Agent permissions and verification
+
+### Allowed
+
+- Read architecture, SLO, container and worker-contract documentation.
+- Create the ADR, workload-profile JSON and pure decision tests.
+- Run local formatter, schema validation, unit tests and type checking.
+
+### Denied without explicit human approval
+
+- Cloud/API/network access, credentials, .env, deployment, registry push or production benchmarking.
+- Docker daemon socket, privileged containers, host mounts, cluster creation or kubectl changes.
+- CI/CD, IAM, networking, dependencies, database schema or infrastructure-as-code edits.
+
+### Human verification sequence
+
+1. Verify every workload-profile value against measurement or mark it as an estimate.
+2. Review the ADR criteria, rejected options, ownership and reversal triggers.
+3. Inspect image provenance, base image, user, filesystem, capabilities and exposed port before running locally.
+4. Run the image without secrets, with read-only root, dropped capabilities and resource limits.
+5. Verify readiness changes before shutdown, in-flight work is released safely and no durable state is lost.
+6. Recalculate cost using current provider pricing before any platform commitment.
+
+## Security and safety risks
+
+- **Privilege expansion:** containers must run non-root, drop capabilities, avoid privileged mode and use the smallest writable surface.
+- **Image supply chain:** pin reviewed base images by digest, scan them, produce provenance/SBOM evidence and rebuild for patches.
+- **Identity sprawl:** use workload identity and least-privilege service roles; never bake credentials into images or prompts.
+- **Public exposure:** default to private ingress for workers and internal services; explicitly authenticate public endpoints.
+- **Secret leakage:** inject secrets through the platform secret mechanism, keep them out of images, logs, environment dumps and diagnostics.
+- **Unbounded scaling:** configure maximum instances/concurrency so autoscaling cannot exhaust databases, queues or budgets.
+- **Noisy neighbours:** set and measure CPU/memory; on Kubernetes, requests influence scheduling and limits are enforced differently by resource.
+- **Ephemeral storage:** local container files may disappear at scale-in or restart; persist durable data externally.
+- **Termination loss:** handle SIGTERM, stop readiness first and make queue work idempotent/reclaimable.
+- **Control-plane complexity:** Kubernetes adds APIs, policies, add-ons and upgrade paths that require patching, access control, observability and incident ownership.
+
+## Performance and scalability: one user to five million
+
+| Scale | Compute posture | Evidence to collect |
+| --- | --- | --- |
+| 1 user | One local image; managed deployment later | Startup, memory, health, shutdown |
+| 1–1,000 | Managed web and worker containers; minimum capacity only for SLO | Cold starts, p95 latency, idle/active cost |
+| 1,000–100,000 | Independent scaling policies, regional replicas, bounded concurrency | Utilisation, saturation, queue age, scaling lag, DB pressure |
+| 100,000–5,000,000 | Multiple workload pools; evaluate Kubernetes only if gates are met | Service/team count, special scheduling, sustained cost and incident load |
+
+User count is an outcome, not a scheduler requirement. Measure request rate, concurrency, CPU/memory distribution, startup and scale-out latency, queue depth/age, failure/retry rate, deployment frequency, rollback time, platform toil and total cost per useful request/job.
+
+At sustained utilisation, always-on capacity may be cheaper than request billing. At bursty low utilisation, scale-to-zero can reduce idle cost but may harm first-request latency. Compare using the real traffic curve and SLO.
+
+## Alternatives and trade-offs
+
+- **Managed functions:** lowest infrastructure ownership for short isolated events; tighter runtime/event constraints and provider coupling.
+- **Managed serverless containers:** strong current balance of portability, framework freedom and reduced host/cluster operations; still provider-specific around identity, networking and scaling.
+- **Managed Kubernetes:** maximum orchestration flexibility and platform extensibility; highest skills, policy, upgrade, security and on-call burden.
+- **Virtual machines:** familiar and flexible for legacy or special host needs; team owns patching, capacity, placement and much failure recovery.
+- **One platform for everything:** simpler procurement and skills; may force mismatched cost/runtime semantics on specialised jobs.
+- **Polyglot compute:** better workload fit; increases IAM, networking, deployment and observability surfaces.
+- **Scale to zero:** reduces idle cost; creates startup latency and can increase connection churn.
+- **Minimum instances:** stabilises latency and capacity; costs money while idle.
+
+## Tests and acceptance criteria
+
+### Success tests
+
+- Both workload profiles validate against a schema and distinguish measured values from estimates.
+- The pure recommender selects managed containers for today’s web/API and worker profiles.
+- Local image starts without secrets, health returns 200, readiness returns 200 and the process runs as non-root.
+- On SIGTERM, readiness becomes 503, new work stops and in-flight work is finished or safely released within 25 seconds.
+- ADR-0034 records decision, alternatives, owner, evidence, cost assumptions and reversal gates.
+
+### Failure tests
+
+- Missing/negative CPU, memory, duration or concurrency data fails profile validation.
+- Health dependency failure makes readiness fail without leaking configuration.
+- Forced termination proves queue work can be reclaimed and retried idempotently.
+- Resource exhaustion is observable and contained by explicit limits rather than crashing unrelated services.
+
+### Security tests
+
+- Image contains no secrets, private keys, source credentials or writable application files.
+- Runtime is non-root, privileged mode is disabled, capabilities are dropped and host/container sockets are not mounted.
+- Worker has no public ingress and each workload identity has only required permissions.
+- Logs and diagnostics do not dump environment variables, tokens, request bodies or customer data.
+- Autoscaling maximum cannot exceed the reviewed database, Redis, queue or provider-cost budget.
+
+## ADR-0034 decision record
+
+- **Decision:** run the ScaleFlow web/API and AI worker as separate managed serverless containers; keep state in managed external services; do not adopt Kubernetes now.
+- **Why now:** current workload count and team capacity do not justify a platform control plane, while containers preserve runtime flexibility and a migration path.
+- **Functions:** reserve for future small, isolated, short event handlers that benefit materially from the provider event model.
+- **Kubernetes promotion gates:** multiple teams and many independently deployed workloads; verified need for custom scheduling/policy; sustained cost advantage after platform staffing; or regulatory/portability requirements unmet by managed containers.
+- **Evidence:** startup/cold latency, p95/p99 service latency, CPU/memory, queue age, scaling lag, deployment/rollback time, platform incidents, monthly compute/network/support cost and engineering toil.
+- **Owner:** named platform owner plus service owners before any Kubernetes evaluation.
+- **Rollback:** retain the same reviewed image and external-state contract; revert deployment revision without rebuilding.
+- **Review:** quarterly or when a promotion gate is evidenced—not merely when user count grows.
+
+## Reflection questions
+
+1. Which ScaleFlow requirement is solved by containers but not specifically by Kubernetes?
+2. What operational work moves to the team when choosing Kubernetes?
+3. When is scale-to-zero worth the first-request latency?
+4. Which measurable signal would most strongly change today’s decision?
+
+## Current authoritative documentation
+
+- [Kubernetes overview and platform boundaries](https://kubernetes.io/docs/concepts/overview/)
+- [Kubernetes Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
+- [Kubernetes container resource requests and limits](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
+- [AWS Lambda compute overview](https://docs.aws.amazon.com/lambda/latest/dg/welcome.html)
+- [AWS Fargate for managed containers](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html)
+- [Google Cloud Run managed application platform](https://cloud.google.com/run/docs/overview/what-is-cloud-run)
+- [OCI Image Specification](https://github.com/opencontainers/image-spec)
+- [NIST Application Container Security Guide](https://csrc.nist.gov/pubs/sp/800/190/final)
+
+<Note>
+
+AI-generated platform advice, configuration and code are untrusted drafts until a human verifies assumptions, security boundaries, current pricing and test evidence. Never place credentials, production manifests, customer data or provider secrets in prompts. Cloud, IAM, network, deployment, cluster and destructive actions require explicit human approval.
+
+</Note>
+
+<Section name="practical">
+
+## Core explanation — choose compute from evidence
+
+### 1. Describe workload shape before naming a platform
+
+For each workload, capture:
+
+- invocation: HTTP request, queue event, schedule or continuous process;
+- execution: typical and maximum duration, concurrency, CPU, memory and temporary disk;
+- latency: cold-start tolerance and response SLO;
+- state: external durable stores, connection behaviour and shutdown needs;
+- networking: public/private ingress, egress, service discovery and regional constraints;
+- operations: rollout frequency, debugging, autoscaling, incident load and on-call skills;
+- economics: idle time, sustained utilisation, minimum capacity and engineering time.
+
+ScaleFlow has two current shapes:
+
+1. **Next.js/Node web and API:** long-running HTTP container, bursty traffic, low response latency, external PostgreSQL/Redis/object storage.
+2. **Python AI worker:** queue-driven container, longer execution, bounded concurrency, graceful shutdown and idempotent retry.
+
+Neither workload currently needs custom schedulers, daemon workloads, privileged hosts, service-mesh policy, hundreds of independently deployed services or cluster-wide multi-team tenancy.
+
+### 2. Managed serverless functions
+
+Functions fit short, event-driven, independently invocable operations with limited runtime assumptions. They minimise infrastructure work and can scale rapidly, sometimes to zero. Trade-offs include provider-specific event/runtime contracts, cold-start latency, execution/runtime constraints, connection storms and harder local parity.
+
+Use a function for a small isolated schedule or webhook only when its handler boundary is genuinely independent. Do not split ScaleFlow into functions merely to obtain a serverless label.
+
+### 3. Managed serverless containers
+
+Managed container platforms run standard container images without requiring the team to operate worker nodes or a Kubernetes control plane. They preserve framework freedom and can support HTTP services, jobs and workers while handling much of placement, scaling and host patching.
+
+This is ScaleFlow’s best current fit: one deployable web/API container plus one worker container, each with explicit resource, concurrency, health and identity settings. Some platforms can scale to zero, which reduces idle cost but adds startup latency on the first request; a minimum instance is an evidence-based latency/cost choice.
+
+### 4. Kubernetes
+
+Kubernetes is a framework for running distributed systems resiliently. It provides primitives such as service discovery, rollouts, self-healing, resource scheduling and horizontal scaling. It is not an all-inclusive PaaS: it does not build source code, choose CI/CD, supply application databases or dictate logging and monitoring.
+
+Kubernetes becomes rational when several pressures align:
+
+- many independently deployed workloads and teams need a common platform contract;
+- custom scheduling, GPU/device placement, daemon workloads or advanced traffic policy are required;
+- sustained utilisation makes bin-packing materially cheaper;
+- portability or regulatory control outweighs platform-team cost;
+- the organisation can staff upgrades, policy, networking, security, capacity and incident response.
+
+“We may reach five million users” is not sufficient evidence. Managed platforms can serve very large workloads; user count alone does not determine orchestration.
+
+### 5. Separate application portability from platform sameness
+
+A portable OCI image, external state, standard health endpoints, graceful termination and OpenTelemetry reduce migration cost. They do not make all platforms identical. IAM, networking, autoscaling, secrets, observability and deployment semantics remain provider-specific.
+
+Build a small deployment contract and keep platform adapters thin. Do not create a lowest-common-denominator abstraction that hides critical safety settings.
+
+## Hands-on exercise — 35–45 minutes
+
+1. **8 minutes:** profile ScaleFlow web/API and AI worker; label every value measured or estimated.
+2. **8 minutes:** score functions, managed containers and Kubernetes against runtime, latency, operations, security, portability and cost.
+3. **10 minutes:** write ADR-0034 choosing managed containers now and explicit Kubernetes evidence gates.
+4. **10 minutes:** run the local container contract checks for non-root, health/readiness, read-only storage and SIGTERM.
+5. **5 minutes:** record startup, idle memory, request latency and shutdown evidence; note gaps for later testing.
+
+**Done when:** the ADR makes a reversible evidence-based choice, both workload profiles are validated, the local container contract passes, and Kubernetes remains a future option with measurable promotion gates rather than a prestige default.
+
+</Section>

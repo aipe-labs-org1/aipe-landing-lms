@@ -1,0 +1,333 @@
+---
+title: "Resilience Backup and Disaster Recovery"
+day: 13
+type: video
+order: 1
+videoId: ""
+duration: "30–45 min"
+summary: "evidence-based restore readiness"
+status: draft
+objectives: [
+    "By the end of this lesson, you can define ScaleFlow's failure domains, set provisional recovery point and recovery time objectives, and produce repeatable evidence that PostgreSQL can be restored safely within those objectives."
+  ]
+checklist: [
+    "Human approves failure domains and provisional RPO/RTO.",
+    "Runbooks name owners, approvals, isolation and abort conditions.",
+    "Evaluator tests pass and contain no external access.",
+    "A disposable synthetic restore produces integrity and security evidence.",
+    "Actual RPO/RTO and gaps are recorded in ADR-0039.",
+    "No production, secrets, DNS, IAM or backups were changed."
+  ]
+quiz: [
+    {
+      "q": "What is the difference between a backup and a verified restore?",
+      "options": [
+        "None",
+        "A backup is a stored possibility; a verified restore is an operational capability proven by a drill",
+        "Backups are faster",
+        "Restores are optional"
+      ],
+      "answer": 1,
+      "explain": "Restore evidence is timestamps plus integrity, isolation, security and user-journey checks from an actual drill."
+    },
+    {
+      "q": "What do RPO and RTO measure?",
+      "options": [
+        "Cost and risk",
+        "RPO: the maximum acceptable data loss measured backward; RTO: the maximum acceptable time to restore a validated service",
+        "Latency and throughput",
+        "Uptime and downtime"
+      ],
+      "answer": 1,
+      "explain": "They are business decisions, not engineering defaults; the exercise marks targets as awaiting human approval."
+    },
+    {
+      "q": "Is replication a backup?",
+      "options": [
+        "Yes",
+        "No: destructive writes and corruption can replicate too",
+        "Only synchronous replication",
+        "Yes in the cloud"
+      ],
+      "answer": 1,
+      "explain": "Replication improves availability but does not protect against deletion or corruption."
+    },
+    {
+      "q": "Where should a restore be tested?",
+      "options": [
+        "Over production",
+        "In a clean, isolated environment, validating schema version, counts, foreign keys and tenant isolation",
+        "On a laptop with real data",
+        "Nowhere"
+      ],
+      "answer": 1,
+      "explain": "Use a disposable local PostgreSQL with only synthetic ScaleFlow data."
+    },
+    {
+      "q": "What does a logical-dump drill NOT prove?",
+      "options": [
+        "Anything at all",
+        "How a managed database's point-in-time recovery, backup retention and regional failover behave",
+        "Schema correctness",
+        "Row counts"
+      ],
+      "answer": 1,
+      "explain": "Document what the drill does not prove and have a human review before changing production settings."
+    }
+  ]
+---
+## Prerequisite recap
+
+ScaleFlow already has a PostgreSQL-backed vertical slice, infrastructure expressed as code, safe deployment and rollback practices, and expand–migrate–contract database changes. Those controls reduce incidents; they do not prove recovery after corruption, deletion, credential compromise, or a regional outage.
+
+## Plain-language mental model
+
+A backup is a stored possibility. A verified restore is an operational capability.
+
+- **Failure domain:** the boundary that can fail together—process, instance, availability zone, region, provider control plane, operator identity, or logical dataset.
+- **RPO (recovery point objective):** the maximum acceptable data loss, measured backward from the incident to the recoverable point.
+- **RTO (recovery time objective):** the maximum acceptable time to restore a validated service, measured forward from incident declaration.
+- **Restore evidence:** timestamps plus integrity, isolation, security and user-journey checks from an actual drill.
+
+```mermaid
+flowchart TD
+    A["Incident declared"] --> B["Choose clean restore point"]
+    B --> C["Restore in isolation"]
+    C --> D{"Integrity and security pass?"}
+    D -->|No| B
+    D -->|Yes| E["Controlled traffic recovery"]
+```
+
+## Core explanation
+
+### 1. Start with failure domains, not products
+
+List events that can invalidate the current system and its copies:
+
+| Failure domain | Example | Required protection |
+| --- | --- | --- |
+| Instance | database process or disk failure | managed replacement and backup |
+| Zone | power or network loss | zone-redundant service or tested restore |
+| Region | regional platform outage | backup copy and capacity outside the region |
+| Control plane/provider | provisioning unavailable | documented dependencies and an approved alternative path |
+| Operator/credential | destructive command or stolen admin identity | least privilege, MFA, immutable/off-account copies, audit trail |
+| Logical data | buggy migration, tenant-wide delete, ransomware | point-in-time recovery to before corruption |
+
+Replication improves availability, but it is not a backup: destructive writes and corruption can replicate too. Google SRE explicitly treats latent recovery dependencies as failures that may remain hidden until a restore is attempted.
+
+### 2. Make recovery objectives business decisions
+
+The following are **provisional engineering targets**, not promises. A product owner and incident owner must approve them after estimating the cost of lost work and downtime.
+
+| ScaleFlow asset | Authority | Provisional RPO | Provisional RTO | Recovery approach |
+| --- | --- | --- | --- | --- |
+| PostgreSQL projects, tasks, memberships and audit data | authoritative | 15 min | 2 h | managed PITR plus tested isolated restore |
+| Object attachments | authoritative | 1 h | 4 h | versioned encrypted cross-region copy and manifest check |
+| Redis cache | derived | none; rebuild | 30 min | flush/recreate from PostgreSQL |
+| Durable jobs | authoritative until acknowledged | 15 min | 1 h | provider retention, idempotent replay and dead-letter inspection |
+| IaC and non-secret configuration | Git history | one approved commit | 2 h | recreate reviewed infrastructure from pinned source |
+
+Keep secrets outside backups and runbooks. Store only references to the approved secret manager. A database restore and object-store restore must use a coherent point or the restored metadata may reference missing objects.
+
+### 3. Design for a clean, isolated restore
+
+For PostgreSQL, continuous WAL archiving plus a base backup enables point-in-time recovery. Managed services can provide the equivalent capability and, when configured, geo-redundant backup storage. Configuration and IAM still need separate versioned recovery paths.
+
+A safe runbook should:
+
+1. declare the incident, appoint an incident commander and record UTC timestamps;
+2. stop or fence writes so the recovery target does not move;
+3. identify a clean point before corruption and preserve the affected source for investigation;
+4. restore into a new isolated environment with no public access or production credentials;
+5. validate schema version, row-count ranges, referential integrity, checksums, tenant isolation and audit continuity;
+6. rotate exposed credentials and verify least-privilege application access;
+7. run a synthetic read journey, then an approved bounded write journey;
+8. shift traffic gradually, observe errors and latency, and retain a rollback path;
+9. record actual RPO/RTO and gaps, then schedule the next drill.
+
+The RTO ends only when the service is validated for users—not when the restore command finishes.
+
+## Practical ScaleFlow increment
+
+### Build now
+
+Create these small, reviewable artifacts:
+
+- `ops/dr/data-classification.md` — assets, owners and authority.
+- `ops/dr/backup-policy.yaml` — approved RPO/RTO, retention and failure-domain coverage.
+- `ops/dr/restore-postgres.md` — isolated restore and validation runbook.
+- `ops/dr/regional-failure.md` — dependencies, alternate region, capacity and traffic steps.
+- `tools/check-recovery-evidence.ts` — pure evaluator below.
+- `tests/dr/recovery-evidence.test.ts` — success, failure and security cases.
+- `docs/adr/0039-recovery-objectives.md` — targets, trade-offs, approvers and review date.
+
+Use a pure evaluator so evidence can be checked without cloud access:
+
+```tsx
+type RecoveryEvidence = {
+  incidentAt: string;
+  recoverablePointAt: string;
+  validationCompletedAt: string;
+  targetRpoMinutes: number;
+  targetRtoMinutes: number;
+  integrityPassed: boolean;
+  tenantIsolationPassed: boolean;
+  sourceIsolated: boolean;
+  secretsRotated: boolean;
+  syntheticJourneyPassed: boolean;
+};
+
+export function assessRecovery(e: RecoveryEvidence) {
+  const incident = Date.parse(e.incidentAt);
+  const point = Date.parse(e.recoverablePointAt);
+  const complete = Date.parse(e.validationCompletedAt);
+  if (![incident, point, complete].every(Number.isFinite) || point > incident || complete < incident) {
+    return { pass: false, reason: "invalid_timeline" } as const;
+  }
+  const actualRpoMinutes = (incident - point) / 60_000;
+  const actualRtoMinutes = (complete - incident) / 60_000;
+  const controlsPassed = e.integrityPassed && e.tenantIsolationPassed &&
+    e.sourceIsolated && e.secretsRotated && e.syntheticJourneyPassed;
+  return {
+    pass: actualRpoMinutes <= e.targetRpoMinutes &&
+      actualRtoMinutes <= e.targetRtoMinutes && controlsPassed,
+    actualRpoMinutes,
+    actualRtoMinutes,
+    controlsPassed,
+  } as const;
+}
+```
+
+This deliberately does not invoke a database or provider. It prevents a dashboard from reporting success when timestamps are impossible or security checks failed.
+
+### Future scaling options—not today's build
+
+- warm capacity and rehearsed traffic failover in a second region;
+- cross-account immutable archives and automated retention-policy verification;
+- continuous restore validation against larger representative datasets;
+- active/passive or active/active regional data architecture.
+
+Adopt these only when measured restore times, business objectives or regulatory requirements justify their cost and consistency complexity.
+
+## Human responsibilities
+
+- Business/product owner: approves the consequences encoded by RPO and RTO.
+- Incident commander: authorizes write fencing, restore point, traffic movement and service reopening.
+- Database owner: performs and validates the restore with separation of duties.
+- Security owner: controls backup access, reviews audit evidence and decides credential rotation.
+- Privacy owner: confirms restored data obeys retention and deletion obligations.
+
+AI-generated code and runbooks are untrusted drafts until a human reviews and tests them. No agent may access production, secrets, backups, DNS, IAM or destructive commands without explicit approval.
+
+## Exact safe prompt for Codex or Claude
+
+```
+In this ScaleFlow repository, create only these draft files: ops/dr/data-classification.md, ops/dr/backup-policy.yaml, ops/dr/restore-postgres.md, ops/dr/regional-failure.md, tools/check-recovery-evidence.ts, tests/dr/recovery-evidence.test.ts, and docs/adr/0039-recovery-objectives.md.
+
+Use provisional targets PostgreSQL RPO 15 minutes and validated-service RTO 2 hours, clearly marked for human approval. Implement a pure TypeScript recovery-evidence evaluator and unit tests. Run only local formatting, type-checking and unit tests. Use synthetic identifiers and data.
+
+Do not connect to cloud accounts, production databases, DNS, IAM, secret managers or backup stores. Do not read, request, print or invent secrets. Do not execute restore, failover, deletion, credential rotation, network, infrastructure or other destructive commands. Do not modify files outside the listed paths. Before any action beyond local file edits and tests, stop and request explicit human approval. Treat all generated work as an untrusted draft and report changed files, commands run, test results, assumptions and unresolved risks.
+```
+
+## Agent permissions and verification
+
+| Capability | Default | Verification |
+| --- | --- | --- |
+| Read repository documentation | allowed | record files consulted |
+| Edit the seven named paths | allowed | review diff and path list |
+| Run local lint, type-check and unit tests | allowed | capture exact command and result |
+| Use synthetic disposable database | human approval required | verify target name and no production route |
+| Read secrets or production data | forbidden | secret scan and log review |
+| Restore/fail over, change DNS/IAM or delete backups | forbidden without explicit incident approval | two-person approval and audit event |
+
+Verification order: inspect diff → run unit tests → scan for credentials/endpoints → validate sample evidence → conduct a separately approved disposable restore drill → record measured RPO/RTO and sign-off.
+
+## Security and safety risks
+
+- Backups concentrate sensitive data; encrypt them, tightly scope restore identities and audit every read.
+- A compromised administrator can delete primary and backup copies; use separation of duties and an immutable or independently administered copy.
+- Restored test environments can expose real personal data; prefer synthetic data and isolate network, logs and analytics.
+- The latest backup may contain corruption or malicious changes; preserve multiple points and validate before traffic.
+- Cross-tenant leakage can survive a technically successful restore; test tenant isolation explicitly.
+- Runbooks can become dangerous copy/paste scripts; require target checks, dry runs and human approval for mutations.
+- A green backup job is not proof of recoverability; only measured restore evidence closes the control.
+
+## Performance and scalability implications
+
+| Scale | Evidence to collect | Likely pressure |
+| --- | --- | --- |
+| 1–1,000 users | restore duration, basic invariants | manual process quality |
+| 10k–100k users | WAL volume, object-manifest time, replay backlog | transfer and validation time |
+| 1M users | full-size restore benchmark, connection ramp, regional capacity | I/O, egress and cache rebuilding |
+| 5M users | shard/partition recovery order, parallel validation, degraded-mode capacity | meeting RTO without inconsistent partial recovery |
+
+Restore time tends to grow with dataset and WAL volume. Measure it at representative size before buying a more complex architecture. During recovery, cap concurrency and ramp traffic gradually so retries do not turn a partial outage into a cascading failure.
+
+## Alternatives and trade-offs
+
+| Approach | Strength | Limitation |
+| --- | --- | --- |
+| Automated snapshots | simple, fast full restore | coarse recovery point; provider-bound |
+| PostgreSQL PITR | fine-grained clean point | WAL/base-backup lifecycle and testing complexity |
+| Logical `pg_dump` archive | portable and inspectable | slower at scale; not continuous |
+| Read replica | fast availability failover | replicates logical corruption; not a backup |
+| Active/passive region | lower regional RTO | standby cost and failover operations |
+| Active/active regions | high availability | conflict resolution and major operational complexity |
+
+For ScaleFlow now: use managed PITR, an independently protected copy where required, and routine isolated restore drills. Keep multi-region serving as a future option.
+
+## Tests
+
+### Success tests
+
+- Evidence exactly at 15-minute RPO and 120-minute RTO passes when every control passes.
+- A disposable restore reproduces expected schema, row-count ranges, foreign keys and tenant boundaries.
+- A synthetic project journey can read and perform one approved reversible write.
+
+### Failure tests
+
+- RPO or RTO one minute over target fails.
+- Invalid or reversed timestamps fail closed.
+- Missing WAL/object manifest or an integrity mismatch blocks traffic recovery.
+
+### Security tests
+
+- Failed tenant-isolation, source-isolation or credential-rotation evidence fails the assessment.
+- Runbooks and logs contain no credentials, tokens, production rows or public restore endpoints.
+- The drill identity cannot delete backup retention policy or access unrelated environments.
+
+## Reflection questions
+
+1. Which ScaleFlow asset would cause the greatest harm if it were restored from the wrong point?
+2. What business evidence would justify reducing the PostgreSQL RPO below 15 minutes?
+3. Which dependency could make a database restore succeed while the user journey still fails?
+4. How would you prove a five-million-user restore without exposing production data?
+
+## Current authoritative documentation
+
+Checked 26 October 2026:
+
+- [Google SRE: Addressing Cascading Failures](https://sre.google/sre-book/addressing-cascading-failures/)
+- [Google SRE: Data Integrity](https://sre.google/sre-book/data-integrity/)
+- [PostgreSQL: Continuous Archiving and Point-in-Time Recovery](https://www.postgresql.org/docs/current/continuous-archiving.html)
+- [PostgreSQL: Backup and Restore](https://www.postgresql.org/docs/current/backup.html)
+- [Azure Database for PostgreSQL: Backup and restore](https://learn.microsoft.com/en-gb/azure/postgresql/backup-restore/concepts-backup-restore)
+- [Azure Database for PostgreSQL: Geo-disaster recovery](https://learn.microsoft.com/en-us/azure/postgresql/backup-restore/concepts-geo-disaster-recovery)
+- [NIST SP 800-34 Rev. 1: Contingency Planning Guide](https://csrc.nist.gov/pubs/sp/800/34/r1/final)
+
+<Section name="practical">
+
+## Hands-on exercise (20–25 minutes)
+
+1. Write the draft asset table and recovery objectives; label the targets as awaiting human approval.
+2. Implement the pure evaluator and at least five tests: pass, RPO breach, RTO breach, invalid timeline and security-control failure.
+3. In a separately approved disposable local PostgreSQL instance containing only synthetic ScaleFlow data, create a custom-format `pg_dump`, record the incident timestamp, and restore into a new empty database. Never target an existing or production database.
+4. Validate schema version, counts, foreign keys and tenant isolation; run one synthetic read journey.
+5. Record actual timestamps and feed them to the evaluator. Document what this logical-dump drill does **not** prove about managed PITR or regional recovery.
+6. Have a human review the evidence and approve or reject ADR-0039. Do not change production settings today.
+
+## Completion checklist
+
+**Done means:** ScaleFlow has approved recovery objectives, bounded runbooks and measured evidence from a safe restore drill—not merely a successful backup notification.
+
+</Section>

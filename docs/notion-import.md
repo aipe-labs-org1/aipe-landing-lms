@@ -65,3 +65,13 @@ headings. Prompts under `### Prompt …` headings are collected into a downloada
 
 Not handled: images (Notion's links expire; the caption is kept and a warning printed, so add the file to `public/`),
 Mermaid diagrams (kept as code blocks). Add the video id by hand after recording.
+
+## Full Stack Developer & Engineer (ScaleFlow) day pages
+
+These pages use `#` for sections, HTML-ish callouts (`<aside>` in an export) and tables, and have no quiz. Pass `--layout fullstack`:
+
+```bash
+node scripts/notion-to-lesson.mjs "Day37-….md" --course scalable-engineering --day 12 --order 1 --layout fullstack
+```
+
+`--layout fullstack` drops the `# DayNN-Title` line, reads the "Estimated time" / "Timebox" and "One/Main concept" callout for `duration` and `summary`, shifts headings down one level (only when the page uses `#` sections), and turns tables into Markdown. "Learning outcome" (a sentence, not a list) becomes the single objective, and "Hands-on exercise" and "Completion checklist" become the practical work. Quizzes are written by hand afterwards. Notion Days 1-14 go to `full-stack-engineering` (`--day` = Notion day); Days 15-42 go to `scalable-engineering` (`--day` = ceil((n-14)/2), `--order` 1 for odd offsets, 2 for even).

@@ -1,0 +1,359 @@
+---
+title: "Five-Million-User Architecture Review"
+day: 14
+type: video
+order: 1
+videoId: ""
+duration: "30–45 min"
+summary: "evidence-backed architecture evolution"
+status: draft
+objectives: [
+    "By the end of this lesson, you can defend ScaleFlow's current architecture against workload, data, reliability, security and cost evidence, describe an evolvable five-million-user target, and define measurable triggers that justify each migration."
+  ]
+checklist: [
+    "Workload arithmetic is reproducible and assumptions are labelled.",
+    "Current design and target direction are visibly separated.",
+    "Every migration has a sustained evidence trigger and rollback requirement.",
+    "Review covers workload, data, reliability, security, operations and cost.",
+    "Tests cover success, failure, security and overload behaviour.",
+    "No production resources, traffic, data or secrets were accessed or changed."
+  ]
+quiz: [
+    {
+      "q": "What does 'five million users' translate to for infrastructure?",
+      "options": [
+        "A server count",
+        "Explicit workload assumptions (peak activity, background and AI work) with units, formulas, owners and expiry dates, replaced by telemetry over time",
+        "A budget",
+        "Nothing"
+      ],
+      "answer": 1,
+      "explain": "Registered users do not determine infrastructure; workload does."
+    },
+    {
+      "q": "What is a trigger?",
+      "options": [
+        "A database object",
+        "The evidence threshold that authorises one reversible architecture change",
+        "A deploy hook",
+        "A feature flag"
+      ],
+      "answer": 1,
+      "explain": "Document six triggers with measurement windows and rollback: replica, partition, shard, service extraction, stamp and region."
+    },
+    {
+      "q": "Which evidence should NOT trigger a change?",
+      "options": [
+        "A sustained measured breach",
+        "A single-window spike or stale evidence",
+        "Two consecutive windows over the limit",
+        "A missing-owner alert"
+      ],
+      "answer": 1,
+      "explain": "The gate evaluator must reject spikes, stale evidence and missing rollback or owner."
+    },
+    {
+      "q": "For a synthetic overload, what comes before scaling?",
+      "options": [
+        "Buying capacity",
+        "A graceful-degradation response",
+        "A rewrite",
+        "Nothing"
+      ],
+      "answer": 1,
+      "explain": "Choose how to shed or degrade load before spending on scale."
+    },
+    {
+      "q": "Is the five-million-user target something to buy today?",
+      "options": [
+        "Yes",
+        "No: it is a conditional direction that preserves options; target-only components are marked conditional",
+        "Yes, in stages",
+        "Only the database"
+      ],
+      "answer": 1,
+      "explain": "ADR-0041 records the recommendation, rejected alternatives and unresolved evidence gaps."
+    }
+  ]
+---
+## Prerequisite recap
+
+ScaleFlow now has tenant-scoped application and data boundaries, asynchronous work, caching, observability, security controls, infrastructure as code, safe delivery, recovery objectives and a personal-data lifecycle. Earlier lessons established a key rule: scale is a measured workload problem, not a registered-user count.
+
+## Plain-language mental model
+
+An architecture review is not a drawing competition. It is a structured argument:
+
+- **Demand:** what users actually do at peak, including background and AI work.
+- **Fitness:** whether the current design meets SLO, security, recovery and cost constraints.
+- **Pressure:** the measured limit or risk that the current design cannot remove cheaply.
+- **Trigger:** the evidence threshold that authorises one reversible architecture change.
+- **Target:** a direction that preserves options—not infrastructure to buy today.
+
+```mermaid
+flowchart TD
+    A["Measured workload and constraints"] --> B["Current design fitness"]
+    B --> C{"Trigger breached?"}
+    C -->|No| D["Optimise and measure"]
+    C -->|Yes| E["Small reversible migration"]
+    E --> F["Verify SLO, security and cost"]
+    F --> B
+```
+
+## Core explanation
+
+### 1. Convert five million users into workload
+
+Registered users do not determine infrastructure. Begin with explicit assumptions and replace them with telemetry as ScaleFlow grows.
+
+| Input | Review assumption | Derived daily/peak demand |
+| --- | --- | --- |
+| Registered users | 5,000,000 | market-size boundary, not load |
+| Daily active fraction | 20% | 1,000,000 DAU |
+| Interactive API actions per DAU | 10/day | 10,000,000/day ≈ 116 average RPS |
+| Peak-to-average factor | 10× | ≈ 1,160 peak RPS before retries/headroom |
+| AI plan generations | 2% of DAU/day | 20,000 queued jobs/day; concurrency depends on duration |
+| Notifications | 5 per DAU/day | 5,000,000 events/day, handled asynchronously |
+
+These numbers are a review fixture, not a forecast. Add retry amplification, regional distribution, payload size, read/write ratio, workspace skew, background traffic and the N+failure reserve from measured benchmarks. Google SRE recommends coupling capacity planning with load tests that identify the breaking point and testing gradual as well as sudden load.
+
+### 2. Defend the architecture in review pillars
+
+Cloud well-architected frameworks vary in wording, but consistently require operational excellence, security, reliability, performance efficiency and cost awareness. Review cross-pillar trade-offs rather than optimising one metric in isolation.
+
+| Pillar | ScaleFlow review question | Required evidence |
+| --- | --- | --- |
+| Workload | What are peak interactive, job and storage demands by region and tenant? | production telemetry, forecast assumptions and benchmark |
+| Data | Can tenant-scoped reads/writes meet SLO and recovery objectives? | query plans, pool budget, growth, skew, restore test |
+| Reliability | What fails together and how does the service degrade? | SLO/error budget, fault test, RPO/RTO evidence |
+| Security/privacy | Can one tenant, agent or operator cross a trust boundary? | threat model, authorization and abuse tests, data map |
+| Operations | Can engineers deploy, observe and reverse change safely? | canary/rollback evidence, alerts, runbooks and ownership |
+| Cost | What is cost per active workspace and AI job? | attributed compute, data, network and provider spend |
+
+An architecture is defensible only when its assumptions, evidence gaps and human owners are visible.
+
+### 3. Separate today's design from the target direction
+
+#### Build and operate now
+
+- One modular application boundary: Next.js/Node.js in managed containers.
+- PostgreSQL as the source of truth, with `workspace_id` on tenant-owned records.
+- Redis for bounded cache, sessions and rate-limit state—not authoritative business data.
+- Durable queues for AI, notifications and other slow work; idempotent Python workers.
+- Private object storage behind authorised delivery and CDN caching.
+- OpenTelemetry signals, SLOs, progressive delivery, tested backups and IaC.
+- One primary region unless approved residency or reliability objectives require more.
+
+This is deliberately simpler than the five-million-user target. It minimises distributed transactions and operational burden while preserving stable interfaces and tenant-routing keys.
+
+#### Five-million-user target direction
+
+If evidence justifies it, evolve toward a small global control plane plus independent regional deployment stamps (also called cells or scale units). Each stamp owns application capacity, queue consumers, cache and a bounded set of workspaces. `workspace_id` maps to a stamp and data location. A stamp failure affects only its assigned tenants; new stamps add capacity without expanding one global blast radius.
+
+Inside each stamp, keep synchronous project operations close to their PostgreSQL authority. Keep AI planning and notifications asynchronous. Aggregate analytics through events rather than cross-stamp transactional queries. Azure's deployment-stamp guidance describes independent copies that serve subsets of tenants and scale horizontally, while warning that stamps add fleet-management and cost complexity.
+
+This is a direction—not today's deployment plan.
+
+### 4. Define migration triggers before migrations
+
+| Possible change | Evidence trigger | Do not trigger from |
+| --- | --- | --- |
+| Add a read replica | read workload remains the measured bottleneck after query/index/cache work; lag is acceptable | registered-user milestone |
+| Partition a table | maintenance, retention or query pruning benefits are proven at representative size | table row count alone |
+| Shard PostgreSQL | one optimised primary cannot meet write/storage/SLO needs, or tenant isolation requires placement | fashion or speculative scale |
+| Extract a service | independent scaling, security boundary, failure isolation or team ownership outweighs distributed cost | file count |
+| Add a deployment stamp | a scale-unit limit, blast-radius target, tenant isolation or data-location requirement is measured | desire for “microservices” |
+| Add another region | approved latency, residency or availability/recovery target cannot be met otherwise | map coverage aesthetics |
+
+Every trigger must name an owner, measurement window, threshold, migration steps, rollback path, verification evidence and expiry/review date.
+
+## Practical ScaleFlow increment
+
+### Build now
+
+Create a versioned, executable architecture-review packet:
+
+- `architecture/workload-model.yaml` — assumptions, units, evidence and owners.
+- `architecture/current-and-target.md` — today's design versus conditional target.
+- `architecture/migration-triggers.yaml` — thresholds and required evidence.
+- `src/architecture/review-gates.ts` — pure trigger evaluator.
+- `tests/architecture/review-gates.test.ts` — success, failure and security tests.
+- `docs/adr/0041-five-million-user-evolution.md` — accepted design and rejected premature complexity.
+
+Use a pure evaluator so the review can be tested without cloud access:
+
+```tsx
+export type GateInput = {
+  metric: string;
+  observed: number;
+  threshold: number;
+  consecutiveWindows: number;
+  minimumWindows: number;
+  evidenceFresh: boolean;
+  rollbackDefined: boolean;
+  securityReviewed: boolean;
+};
+
+export function evaluateMigrationGate(input: GateInput) {
+  const finite = [input.observed, input.threshold].every(Number.isFinite);
+  if (!finite || input.threshold <= 0 || input.minimumWindows < 1) {
+    return { decision: "invalid" } as const;
+  }
+
+  const sustained = input.observed >= input.threshold &&
+    input.consecutiveWindows >= input.minimumWindows;
+  const controlled = input.evidenceFresh && input.rollbackDefined &&
+    input.securityReviewed;
+
+  return {
+    decision: sustained && controlled ? "review_for_migration" : "stay_and_measure",
+    sustained,
+    controlled,
+  } as const;
+}
+```
+
+The function does not approve a migration. It produces evidence for a human architecture review. A breach in one snapshot is not a sustained trigger, and performance pressure never bypasses security or rollback requirements.
+
+### Future scaling options—not today's build
+
+- tenant directory and routing control plane;
+- multiple regional stamps with automated placement;
+- workspace-based database shards and online tenant movement;
+- event-fed cross-stamp analytics;
+- dedicated stamps for regulated or exceptionally large tenants.
+
+Each option remains conditional until a recorded gate passes.
+
+## Human responsibilities
+
+- Product owner: confirms business journeys, growth assumptions and acceptable degradation.
+- Architect/tech lead: owns cross-pillar trade-offs, ADR and migration sequencing.
+- SRE/platform owner: validates SLO, capacity, failure and recovery evidence.
+- Security/privacy owners: approve trust boundaries, tenant placement and data-location implications.
+- Finance owner: verifies unit economics and reserved capacity assumptions.
+
+AI can summarise evidence and draft alternatives, but cannot approve production architecture, invent benchmarks or decide acceptable business risk.
+
+## Exact safe prompt for Codex or Claude
+
+```
+Create a local-only draft of ScaleFlow's evidence-backed architecture review. You may edit only: architecture/workload-model.yaml, architecture/current-and-target.md, architecture/migration-triggers.yaml, src/architecture/review-gates.ts, tests/architecture/review-gates.test.ts, and docs/adr/0041-five-million-user-evolution.md.
+
+Use the lesson's five-million-user figures only as labelled assumptions. Implement a pure TypeScript migration-gate evaluator and unit tests. Preserve today's modular application, managed containers, PostgreSQL authority, workspace_id tenant key, Redis cache, queues, Python workers, object storage and OpenTelemetry. Describe deployment stamps, sharding and multi-region operation only as future options gated by evidence.
+
+Use synthetic metrics. Do not authenticate to clouds, databases, observability systems, Git providers or production. Do not read, request, print or invent secrets. Do not deploy infrastructure, resize resources, change traffic, migrate data, create services or run destructive commands. Do not edit outside the listed paths. Run only local formatting, type-checking and unit tests. Stop for explicit human approval before any external or production action. Report the diff, commands, tests, assumptions, evidence gaps and risks. Treat all output as untrusted until reviewed.
+```
+
+## Agent permissions and verification
+
+| Capability | Default | Verification |
+| --- | --- | --- |
+| Read repository architecture docs | allowed | list consulted files and detect conflicts |
+| Edit the six named paths | allowed | inspect exact diff and file list |
+| Run local lint, type-check and unit tests | allowed | capture commands and exit codes |
+| Use synthetic workload evidence | allowed | label units, source and assumptions |
+| Query production telemetry or billing | forbidden | explicit owner approval and read-only scope required |
+| Deploy, resize, route traffic or migrate data | forbidden | reviewed change plan, rollback and production approval required |
+
+Verification order: validate units → reproduce workload arithmetic → test gates → confirm current/target distinction → review tenant/security boundaries → challenge failure and cost assumptions → human architecture sign-off.
+
+## Security and safety risks
+
+- **Synthetic certainty:** invented workload numbers look authoritative; label assumptions and attach sources.
+- **Cross-tenant leakage:** routing or shard movement loses workspace scope; make `workspace_id` trusted server context and test moves.
+- **Global blast radius:** a shared control plane, identity layer or event bus becomes a hidden single point of failure; define degraded modes.
+- **Agent overreach:** an AI turns recommendations into infrastructure changes; keep credentials absent and mutations prohibited.
+- **Migration exposure:** dual-read/write paths bypass authorization or duplicate data; threat-model and time-bound compatibility code.
+- **Retry amplification:** overloaded services retry into failure; bound retries, shed load and test sudden spikes.
+- **Cost runaway:** replicas, stamps, queues and network egress multiply unnoticed; require unit-cost gates.
+- **Diagram drift:** the review diverges from deployment; link components to IaC and revalidate after material change.
+
+## Performance and scalability implications
+
+| Scale | Expected posture | Evidence before the next change |
+| --- | --- | --- |
+| 1–1,000 users | modular app, one PostgreSQL primary, async jobs | baseline SLO, query plans and cost/workspace |
+| 10k–100k users | autoscaling containers, CDN, Redis and bounded queues | peak benchmark, pool budget, skew and queue age |
+| 100k–1M users | selective replicas/partitioning and stronger tenant placement | primary saturation, lag, hot-tenant and restore evidence |
+| 1M–5M users | conditional stamps, regional placement and workspace shards | scale-unit limit, failure isolation, regional capacity and unit economics |
+
+At every stage, preserve failure reserve and graceful degradation. Benchmark the complete user journey, not just isolated functions. Measure p95/p99 latency, error rate, queue age, database CPU/I/O/connections, cache hit rate, tenant skew, restore time and cost per active workspace.
+
+## Alternatives and trade-offs
+
+| Option | Advantage | Cost or limitation |
+| --- | --- | --- |
+| Scale up one region | simplest operations and consistency | finite limits and wider blast radius |
+| Read replicas | read capacity and isolation | lag; no primary write scaling |
+| Microservices | independent scaling and boundaries | network failure, distributed data and operational cost |
+| Workspace sharding | write/storage scale and tenant placement | routing, rebalancing and cross-shard reporting |
+| Deployment stamps | bounded blast radius and near-linear tenant growth | fleet management, spare capacity and control-plane complexity |
+| Active/active regions | low-latency regional availability | conflict resolution and high cost |
+
+ScaleFlow's review recommendation: keep the modular application now; evolve data placement and deployment stamps only when sustained gates pass. Prefer reversible, one-pressure-at-a-time migrations.
+
+## Tests
+
+### Success tests
+
+- Reproduce the 116 average and 1,160 peak interactive RPS fixture with explicit units.
+- A sustained threshold breach with fresh evidence, rollback and security review returns `review_for_migration`.
+- Architecture docs keep every future component labelled conditional.
+- A representative journey meets the provisional SLO with one failure reserve unavailable.
+
+### Failure tests
+
+- One anomalous window returns `stay_and_measure`.
+- Stale evidence, missing rollback or invalid units prevents migration review.
+- Queue overload degrades nonessential AI work without breaking core project reads/writes.
+- Loss of a future stamp affects only its assigned synthetic workspaces.
+
+### Security tests
+
+- A forged workspace-to-stamp mapping is denied and audited.
+- No architecture fixture contains credentials, real tenant identifiers or production endpoints.
+- Cross-workspace reads remain denied during simulated tenant movement and compatibility periods.
+- The review tool has no deployment, billing-write, DNS or data-migration permission.
+
+## Reflection questions
+
+1. Which five-million-user assumption changes the design most if it is wrong by 10×?
+2. What is ScaleFlow's first likely scale unit: requests, workspaces, stored bytes or AI-job concurrency?
+3. Which component still creates a global blast radius after deployment stamps are introduced?
+4. What evidence would prove that sharding is cheaper and safer than further PostgreSQL optimisation?
+
+## Current authoritative documentation
+
+Checked 28 October 2026:
+
+- [AWS Well-Architected Framework](https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html)
+- [AWS Well-Architected pillars](https://docs.aws.amazon.com/wellarchitected/latest/framework/the-pillars-of-the-framework.html)
+- [Azure Architecture Center: Multitenant approaches](https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/approaches/overview)
+- [Azure Architecture Center: Deployment Stamps pattern](https://learn.microsoft.com/azure/architecture/patterns/deployment-stamp)
+- [Azure Architecture Center: Tenancy models](https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/considerations/tenancy-models)
+- [Google Cloud Well-Architected Framework](https://docs.cloud.google.com/docs/get-started/well-architected-framework)
+- [Google Cloud Well-Architected reliability pillar](https://docs.cloud.google.com/architecture/framework/reliability)
+- [Google SRE: Addressing Cascading Failures](https://sre.google/sre-book/addressing-cascading-failures/)
+- [Google SRE: Production Services Best Practices](https://sre.google/sre-book/service-best-practices/)
+
+<Section name="practical">
+
+## Hands-on exercise (20–25 minutes)
+
+1. Write the five-million-user workload assumptions with units, formulas, owners and expiry dates.
+2. Document today's ScaleFlow components and mark every target-only component as conditional.
+3. Add six migration triggers—replica, partition, shard, service extraction, stamp and region—with measurement windows and rollback requirements.
+4. Implement the pure gate evaluator and at least seven tests: valid breach, single-window spike, stale evidence, missing rollback, missing security review, invalid threshold and non-finite metric.
+5. Review one synthetic overload scenario and choose a graceful-degradation response before any scaling response.
+6. Record the recommendation, rejected alternatives and unresolved evidence gaps in ADR-0041. Do not deploy or resize anything.
+
+## Completion checklist
+
+<Note>
+
+**Done means:** ScaleFlow has a defensible current architecture, a conditional five-million-user direction and measurable gates that prevent both premature complexity and unsafe late migration.
+
+</Note>
+
+</Section>

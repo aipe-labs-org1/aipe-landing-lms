@@ -1,0 +1,400 @@
+---
+title: "Authentication and Identity"
+day: 8
+type: video
+order: 1
+videoId: ""
+duration: "35–45 min"
+status: draft
+objectives: [
+    "By the end, you can explain the difference between identity, identity proofing and authentication, then add provider-based sign-in and enforce an authenticated identity at ScaleFlow’s server boundaries. <Note> **Today’s boundary:** establish who is making a request. Session-cookie hardening and CSRF/XSS are Day09; workspace authorization and RBAC are Day10. A signed-in user is not automatically allowed to access every resource. </Note>"
+  ]
+quiz: [
+    {
+      "q": "Authentication vs authorization: which statement is right?",
+      "options": [
+        "They are the same check",
+        "Authentication verifies who the subject is; authorization decides what that identity may do, and comes after",
+        "Authorization happens in the browser",
+        "Authentication decides roles"
+      ],
+      "answer": 1,
+      "explain": "Authentication is deferred-free; authorization (Day 10) follows it and is a separate decision."
+    },
+    {
+      "q": "What should ScaleFlow use as the stable owner key for a user?",
+      "options": [
+        "Display name",
+        "An unverified email",
+        "An opaque, stable subject key",
+        "The avatar URL"
+      ],
+      "answer": 2,
+      "explain": "Profile name and email are display data only. Ownership hangs off an opaque subject."
+    },
+    {
+      "q": "Why use a maintained framework such as Auth.js instead of hand-rolling sign-in?",
+      "options": [
+        "It is shorter to write",
+        "Auth combines protocols, redirects, token validation, cookies and edge cases that are easy to get wrong",
+        "It removes the need for HTTPS",
+        "It replaces authorization"
+      ],
+      "answer": 1,
+      "explain": "Do not invent authentication cryptography or flows."
+    },
+    {
+      "q": "Middleware or a Proxy redirects unauthenticated visitors. Is that enough?",
+      "options": [
+        "Yes, it is the security boundary",
+        "No: identity must be checked again in the page and Route Handler, because middleware is not the final boundary",
+        "Only for admin pages",
+        "Only in production"
+      ],
+      "answer": 1,
+      "explain": "Check identity at every protected server boundary, independently."
+    },
+    {
+      "q": "Where should AUTH_SECRET and provider secrets live?",
+      "options": [
+        "Committed in .env",
+        "In the AI prompt",
+        "Outside the repository and AI context, configured locally or in an approved secret store",
+        "In the README"
+      ],
+      "answer": 2,
+      "explain": "Rotate immediately if exposure is suspected."
+    }
+  ]
+checklist: [
+    "You recorded the baseline tests on a new branch",
+    "Auth.js is installed (after approval) with the test provider configured out of band",
+    "auth.ts, the callback route, session typing and getIdentity() are added",
+    "/projects and POST /api/projects are each protected independently",
+    "Success, failure and security tests pass, and you recorded sign-in time plus p50/p95 guard latency",
+    "ADR-0008 is written and the full diff is reviewed (no deploy)"
+  ]
+---
+## Prerequisite recap
+
+- ScaleFlow has a Next.js App Router UI, validated project API and PostgreSQL repository.
+- Server Components and Route Handlers are trusted boundaries; browser state is not proof of identity.
+- External input still needs runtime validation after authentication.
+
+## Mental model
+
+An **identity** is a service-scoped record for a subject. An **authenticator** is evidence the subject can present. **Authentication** verifies that evidence. **Identity proofing** binds the digital identity to a real-world person at some assurance level; signing in with GitHub proves control of that GitHub account, not a legal identity. **Account lifecycle** covers creation, linking, recovery, suspension and deletion.
+
+Treat the identity provider as a passport office, Auth.js as the border desk, and `requireIdentity()` as the guard at each protected server door. The browser may carry the result, but the server verifies it.
+
+## Request flow
+
+```mermaid
+flowchart LR
+    B["Browser"] -->|"Sign in"| A["Auth.js"]
+    A -->|"OIDC/OAuth redirect"| I["Identity provider"]
+    I -->|"Verified provider account"| A
+    A -->|"Authenticated session"| G["Server identity guard"]
+    G -->|"Subject present"| P["Protected page or API"]
+    G -->|"No subject"| D["Sign-in or 401"]
+```
+
+## Core explanation
+
+### Keep the nouns separate
+
+- **Identifier:** a label such as an internal user ID. It makes no claim by itself.
+- **Digital identity:** ScaleFlow’s representation of a subject within its service.
+- **Authenticator:** password, passkey, security key or proof issued through an identity provider.
+- **Authentication:** verifies the subject controls an accepted authenticator.
+- **Identity proofing:** establishes evidence about the real-world person; ordinary social sign-in usually provides little or none.
+- **Authorization:** decides what the authenticated identity may do. It follows authentication and is intentionally deferred to Day10.
+
+Use an opaque, stable subject key for ownership. Do not use a display name, avatar or unverified email as the authority key. Provider profile fields can change and may not be unique.
+
+### Why use a maintained framework
+
+Authentication combines protocols, redirects, token validation, cookies, callback validation and provider edge cases. Next.js recommends an authentication library rather than a custom implementation. Auth.js supplies the protocol integration and server APIs; ScaleFlow still owns provider configuration, route protection, account policy, data minimization and incident response.
+
+Authentication middleware or Proxy can improve navigation, but it is not the final security boundary. Check identity again in the page, Route Handler or data-access path that reaches protected data.
+
+## Practical ScaleFlow increment
+
+### Build now
+
+Add one provider-based sign-in, an Auth.js route, a reusable server-side identity guard, a protected `/projects` page and a protected project-creation API. Use a test OAuth application and a disposable local database. Keep all credentials outside source control and outside AI prompts.
+
+### 1. Human-approved dependency and configuration
+
+After reviewing the current Auth.js release and lockfile diff:
+
+```bash
+pnpm --filter web add next-auth@beta
+```
+
+Generate `AUTH_SECRET` locally with the official CLI, then configure the provider ID and secret through the local environment or an approved secret manager. Never paste their values into chat, code, logs, screenshots or this page. Commit only an `.env.example` containing variable names:
+
+```
+AUTH_SECRET=
+AUTH_GITHUB_ID=
+AUTH_GITHUB_SECRET=
+```
+
+Add `.env*` to ignore rules while explicitly allowing `.env.example`.
+
+### 2. Configure Auth.js
+
+`apps/web/auth.ts`
+
+```tsx
+import NextAuth from "next-auth";
+import GitHub from "next-auth/providers/github";
+
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  providers: [GitHub],
+  callbacks: {
+    session({ session, token }) {
+      if (session.user && token.sub) session.user.id = token.sub;
+      return session;
+    },
+  },
+});
+```
+
+`apps/web/types/next-auth.d.ts`
+
+```tsx
+import "next-auth";
+
+declare module "next-auth" {
+  interface Session {
+    user: { id: string; name?: string | null; email?: string | null };
+  }
+}
+```
+
+The subject is the authority-bearing value. Profile name and email are display data only. Before production, confirm the chosen session strategy produces a stable, non-reassignable subject across repeat sign-ins; if not, persist `(provider, providerAccountId)` through a reviewed adapter and use ScaleFlow’s own immutable user ID.
+
+### 3. Expose the framework-owned callback route
+
+`apps/web/app/api/auth/[...nextauth]/route.ts`
+
+```tsx
+import { handlers } from "@/auth";
+
+export const { GET, POST } = handlers;
+```
+
+### 4. Centralize the server identity check
+
+`apps/web/lib/identity.ts`
+
+```tsx
+import "server-only";
+import { auth } from "@/auth";
+
+export type Identity = Readonly<{ subject: string }>;
+
+export async function getIdentity(): Promise<Identity | null> {
+  const session = await auth();
+  return session?.user?.id ? { subject: session.user.id } : null;
+}
+```
+
+`apps/web/app/projects/page.tsx`
+
+```tsx
+import { redirect } from "next/navigation";
+import { getIdentity } from "@/lib/identity";
+
+export default async function ProjectsPage() {
+  const identity = await getIdentity();
+  if (!identity) redirect("/api/auth/signin?callbackUrl=/projects");
+
+  return <main><h1>Your projects</h1></main>;
+}
+```
+
+### 5. Protect the mutation independently
+
+At the top of the existing `POST /api/projects` Route Handler:
+
+```tsx
+const identity = await getIdentity();
+if (!identity) {
+  return Response.json(
+    { type: "about:blank", title: "Unauthorized", status: 401 },
+    { status: 401 },
+  );
+}
+
+// Continue with runtime validation. Pass identity.subject into the
+// repository; never accept an owner ID supplied by the browser.
+```
+
+For today, recording or displaying the subject is enough to prove propagation. Binding every project to a workspace and enforcing RBAC belongs to Day10.
+
+## Human responsibilities
+
+- Choose and register the identity provider, allowed callback URLs and test accounts.
+- Confirm provider terms, requested scopes and what assurance the provider actually supplies.
+- Generate and store secrets outside the repository; rotate immediately if exposure is suspected.
+- Review dependency provenance, lockfile changes, redirects and every identity-to-data trust decision.
+- Decide account linking, recovery, suspension and deletion policy before production.
+- Approve any provider-console, production, database-migration or destructive action.
+
+## Exact safe prompt for Codex or Claude
+
+```
+Implement only Day08 authentication in the ScaleFlow repository.
+
+Scope: add Auth.js to the existing Next.js App Router app; configure one already-approved provider using environment-variable names only; add the Auth.js Route Handler; add a server-only getIdentity() helper; protect /projects and POST /api/projects; add focused tests and ADR-0008.
+
+Do not implement passwords, session-cookie customization, CSRF/XSS work, RBAC, multi-tenancy, account linking, recovery, MFA or production deployment. Do not request, read, print, generate, copy or modify secret values. Do not inspect .env files. Do not contact an external provider or production system.
+
+Permissions: read the repository; edit only apps/web auth, route, identity, type and test files plus docs/adr/0008-use-maintained-auth-framework.md and .env.example; run local type-check, lint and focused tests. Ask before installing packages, changing the lockfile, running migrations, deleting files, modifying infrastructure or using the network.
+
+Requirements: preserve existing API validation; derive the authenticated subject only from the server-verified session; return 401 JSON from unauthenticated API calls; use a safe same-origin callback path; keep provider profile data out of logs; include success, failure and security tests. Treat your output as an untrusted draft. Finish with changed files, commands run, results, assumptions and a security review checklist. Do not commit or deploy.
+```
+
+## Agent permissions and verification
+
+### Allowed without further approval
+
+- Read relevant source, tests and package manifests.
+- Propose a small diff.
+- Edit only the bounded files named in the prompt.
+- Run local type-check, lint and focused tests that do not access real services.
+
+### Requires explicit human approval
+
+- Package installation or lockfile mutation.
+- OAuth provider-console changes, network calls or secret-manager access.
+- Database migrations, account linking, production configuration, commit, push or deploy.
+- Any destructive action.
+
+### Human verification steps
+
+1. Inspect dependency and lockfile provenance before accepting installation.
+2. Search the diff for secret-like values, `.env` access, profile logging and client-side trust.
+3. Confirm the subject comes from `auth()` and not a request body, query or header.
+4. Review callback paths; reject arbitrary off-site redirects.
+5. Run tests with synthetic identities, then manually verify sign-in using only the test provider application.
+6. Review ADR-0008 and approve, amend or reject the design before merge.
+
+## Security and safety risks
+
+- **Secret leakage:** keep provider credentials and `AUTH_SECRET` in an approved secret store; never expose them through `NEXT_PUBLIC_*`, prompts, logs or screenshots.
+- **Account confusion:** key ownership by an immutable internal or provider subject, not name or unverified email. Define linking and reassignment rules before enabling multiple providers.
+- **Open redirects:** allow only known same-origin post-login destinations.
+- **User enumeration and privacy:** return generic failures and log only minimal structured events without tokens, cookies or provider profiles.
+- **Overbroad scopes:** request the minimum provider scopes required for sign-in.
+- **False assurance:** provider login proves control of an account, not employment, age or legal identity.
+- **Missing server enforcement:** hidden buttons and client redirects are UX, not security. Every protected data path verifies identity server-side.
+- **Supply-chain risk:** pin and review dependencies; treat generated code and framework defaults as untrusted until tested.
+
+Day09 will examine cookie, session, CSRF and XSS controls. Day10 will enforce tenant authorization. Do not claim those protections are complete today.
+
+## Performance and scalability
+
+### One user: build now
+
+- One provider, one server guard and one protected page/API.
+- Measure sign-in completion time and authenticated request latency separately.
+- Avoid repeated session verification within one render path when the framework already memoizes it.
+
+### Toward 1,000 users
+
+- Use a managed database if adopting database-backed sessions.
+- Monitor authentication success rate, provider callback failures and p50/p95/p99 guard latency without logging personal tokens.
+- Add rate controls and alerting around authentication endpoints.
+
+### 100,000 to 5,000,000 users: future options only
+
+- Capacity-plan session storage and database connections; use indexed, bounded lookups.
+- Support provider outages with clear failure UX and tested recovery—not authentication bypass.
+- Consider regional identity/session architecture, key rotation, revocation propagation, abuse detection and step-up authentication based on measured risk.
+- Keep authentication services stateless where appropriate, but accept the revocation and lifecycle trade-offs of token-based sessions.
+
+Do not introduce Redis, a separate identity service or multi-region replication today without evidence.
+
+## Alternatives and trade-offs
+
+| Option | Benefit | Cost / risk | Decision today |
+| --- | --- | --- | --- |
+| Auth.js + provider | Framework-native, portable and avoids local passwords | Provider dependency; application still owns policy | Use for the bounded increment |
+| Managed identity SaaS | Fast setup, hosted lifecycle features and enterprise integrations | Cost, vendor coupling and data-processing review | Reassess when requirements justify it |
+| Self-hosted identity provider | Control and portability | High operational and security burden | Not now |
+| Custom passwords | Full UX control | Hashing, recovery, MFA, abuse and breach responsibilities | Reject for this lesson |
+
+## Tests and acceptance criteria
+
+### Success tests
+
+- A test user completes provider sign-in and reaches `/projects`.
+- `getIdentity()` returns the same non-empty subject across repeat sign-ins for the same provider account.
+- Authenticated `POST /api/projects` retains its existing validation and receives the server-derived subject.
+- Sign-out removes access to the protected page and mutation.
+
+### Failure tests
+
+- Anonymous `/projects` navigation reaches sign-in with a same-origin callback.
+- Anonymous project creation returns `401` with the stable problem shape and writes nothing.
+- A provider denial or callback error shows a generic, recoverable failure and exposes no internals.
+- Missing server configuration fails closed; the application never fabricates an identity.
+
+### Security tests
+
+- Supplying `userId`, `ownerId`, fake cookies or identity-like headers cannot choose the subject.
+- Off-site callback destinations are rejected or normalized to a safe local path.
+- Repository and build artifacts contain no real secret, token or session value.
+- Logs contain no access token, cookie, provider profile or full authentication payload.
+- A client-only bypass does not reach protected data because the API verifies identity again.
+
+## Reflection questions
+
+1. What exactly has GitHub proved about this user—and what has it not proved?
+2. Which value is safe as ScaleFlow’s durable subject key if an email address changes?
+3. Why must the API repeat the identity check even when the page is protected?
+4. Which account lifecycle events could invalidate the assumptions in today’s design?
+
+## Current authoritative documentation
+
+- [Auth.js: Getting Started](https://authjs.dev/getting-started)
+- [Auth.js: Next.js installation](https://authjs.dev/getting-started/installation?framework=next-js)
+- [Next.js: Authentication guide](https://nextjs.org/docs/app/guides/authentication)
+- [OWASP: Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)
+- [NIST SP 800-63A-4: Identity Proofing](https://pages.nist.gov/800-63-4/sp800-63a.html)
+
+## Completion contract
+
+- [x]  Explain the concept in plain language
+- [x]  Draw the relevant Mermaid model
+- [x]  Implement one bounded product increment
+- [x]  Use Codex or Claude with explicit scope and permissions
+- [x]  Test success, failure and security paths
+- [x]  Measure or reason about performance and scale
+- [x]  Record trade-offs and an ADR when the choice is durable
+
+<Note>
+
+AI-generated code is untrusted until a human reviews the diff and verifies tests. No secrets belong in prompts, source, logs or lesson content. Production and destructive actions require explicit approval.
+
+</Note>
+
+<Section name="practical">
+
+## Hands-on exercise
+
+1. Read the current Auth.js and Next.js authentication guidance.
+2. Create a branch and record the baseline tests.
+3. With human approval, install the pinned Auth.js version and review the lockfile.
+4. Configure the test provider out of band; keep secret values outside the repository and AI context.
+5. Add `auth.ts`, the callback Route Handler, session typing and `getIdentity()`.
+6. Protect `/projects` and `POST /api/projects` independently.
+7. Run all success, failure and security tests above.
+8. Record sign-in time plus p50/p95 identity-guard latency from at least 30 local synthetic requests.
+9. Create `docs/adr/0008-use-maintained-auth-framework.md` with context, decision, alternatives, consequences, security assumptions and reversal signals.
+10. Review the full diff manually; do not deploy.
+
+</Section>

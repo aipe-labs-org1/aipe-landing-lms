@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Turns a Notion day page into an LMS lesson (#40). See docs/notion-import.md.
 //
-//   node scripts/notion-to-lesson.mjs <notion.md | -> --course claude-code --day 1 [--title "Day 1 — …"] [--order <n>] [--dry]
+//   node scripts/notion-to-lesson.mjs <notion.md | -> --course claude-code --day 1 [--title "Day 1 — …"] [--order <n>] [--layout fullstack] [--dry]
 //
 // Reads Notion markdown from a file (or stdin with "-"), writes content/<course>/<day>-<slug>.mdx and any
 // generated downloads to content/<course>/assets/. Prints warnings for anything it could not convert.
@@ -23,7 +23,7 @@ if (!course || !day) {
 
 const src = input === "-" ? await new Promise((res) => { let d = ""; process.stdin.on("data", (c) => (d += c)); process.stdin.on("end", () => res(d)); }) : await readFile(input, "utf8");
 const order = flag("order");
-const out = convert(src, { day, title: flag("title"), ...(order !== undefined ? { order: Number(order) } : {}) });
+const out = convert(src, { day, title: flag("title"), layout: flag("layout"), ...(order !== undefined ? { order: Number(order) } : {}) });
 
 const dir = path.join(ROOT, "content", course);
 const file = path.join(dir, `${day}-${out.slug}.mdx`);
