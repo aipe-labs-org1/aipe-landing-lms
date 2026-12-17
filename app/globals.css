@@ -220,7 +220,9 @@ textarea { min-height: 88px; resize: vertical; }
 .code-block pre {
   font-family: var(--mono); font-size: 13.5px; line-height: 1.6; padding: 16px; overflow-x: auto;
   border: 1px solid var(--border); border-radius: 10px; background: #0d0d10 !important;
+  color: #adbac7 !important; /* github-dark-dimmed foreground: unhighlighted text stays readable in the light theme */
 }
+.code-block pre code { color: inherit; }
 .code-block pre code { display: grid; }
 .code-block .copy {
   position: absolute; top: 8px; right: 8px; font: 500 12px var(--mono); color: var(--text-muted);
