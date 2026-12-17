@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: Props) {
 
 export default async function PathDayPage({ params }: Props) {
   const n = Number((await params).day);
-  const member = await requireMember();
+  const member = await requireMember(`/learn/path/${n}`);
   const { path, route, published, states, progress } = await memberPath(member.id, { drafts: isAdmin(member.email) });
   const d = path.days.find((x) => x.day === n);
   if (!d) notFound();
