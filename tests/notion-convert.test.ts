@@ -132,3 +132,13 @@ test("only the first text block under a Prompt heading goes in the prompt pack",
   assert.equal(r.counts.prompts, 2);
   assert.ok(!r.assets["day-3-prompts.md"].includes("unrelated example"));
 });
+
+test("Marketing day pages: 'Practical execution' and 'Deliverable' go to the Practical work step", () => {
+  const md = "<content>\n# Learning outcomes\n\n- Define a conversion.\n\n# 1. Idea\n\nText.\n\n# 12. Practical execution\n\n- [ ] Choose one conversion goal.\n- [ ] Add one primary CTA.\n\n# Deliverable\n\n<b>Landing Page Wireframe v1.</b>\n</content>";
+  const o = convert(md, { day: 3, title: "Day 20 — Landing Pages", layout: "fullstack" });
+  const fm = matter(o.mdx);
+  assert.deepEqual(fm.data.checklist, ["Choose one conversion goal.", "Add one primary CTA."]);
+  const parts = splitSections(fm.content);
+  assert.match(parts.practical ?? "", /Deliverable/);
+  assert.doesNotMatch(parts.content, /Deliverable/);
+});

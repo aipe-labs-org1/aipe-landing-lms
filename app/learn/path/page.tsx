@@ -4,6 +4,7 @@ import { ToolChooser } from "@/components/lms/ToolChooser";
 import { requireMember } from "@/lib/auth";
 import { COHORT } from "@/lib/cohort";
 import { nextAction } from "@/lib/path-logic";
+import { isAdmin } from "@/lib/env";
 import { memberPath } from "@/lib/path";
 
 export const metadata = { title: "Your 14 days" };
@@ -15,7 +16,7 @@ function statusOf(v: { complete: boolean; started: boolean; evidence: string }) 
 
 export default async function PathPage() {
   const member = await requireMember();
-  const { path, route, published, progress } = await memberPath(member.id);
+  const { path, route, published, progress } = await memberPath(member.id, { drafts: isAdmin(member.email) });
   const current = progress.current;
   const electives = path.electives.filter((e) => e.lessons.some((id) => published.has(id)));
 
