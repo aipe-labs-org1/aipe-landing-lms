@@ -96,7 +96,8 @@ export function pathLessonSteps(steps: StepKey[]): StepKey[] {
   return steps.filter((s) => s === "content" || s === "quiz");
 }
 
-export type PublishedLesson = { id: string; title: string; steps: StepKey[] };
+/** `draft` is only ever set in the team preview (see memberPath); members never get drafts. */
+export type PublishedLesson = { id: string; title: string; steps: StepKey[]; draft?: boolean };
 export type PublishedIndex = Map<string, PublishedLesson>;
 
 /** Lessons a day lists for a route, split into published (shown, required) and not yet published (team only). */

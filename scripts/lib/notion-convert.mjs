@@ -4,7 +4,7 @@
 
 const OBJECTIVES_RE = /learning (outcomes?|objectives)/i;
 const QUIZ_RE = /(knowledge (assessment|check)|\bquiz\b)/i;
-const PRACTICAL_RE = /(practical (project|work|task)|must-?dos?|interactive exercise|hands-on exercise|learner checks|\bchecklist\b|definition of done|\bevidence\b)/i;
+const PRACTICAL_RE = /(practical (project|work|task|execution)|\bdeliverable\b|must-?dos?|interactive exercise|hands-on exercise|learner checks|\bchecklist\b|definition of done|\bevidence\b)/i;
 const DROP_CALLOUT_RE = /(LMS Lesson|Diagram viewing|COURSE\\?_STATUS|^\*\*Published:)/i;
 
 export function slugify(s) {

@@ -23,10 +23,18 @@ export async function getLessonIndex(): Promise<LessonIndex> {
   return index;
 }
 
-/** Only reviewed lessons (status: ready). Drafts and missing lessons never reach members. */
-export async function getPublishedIndex(): Promise<PublishedIndex> {
+/**
+ * Only reviewed lessons (status: ready). Drafts and missing lessons never reach members.
+ * `drafts: true` is the team preview: drafts are included and flagged, so the team can review the path before publishing.
+ */
+export async function getPublishedIndex(opts: { drafts?: boolean } = {}): Promise<PublishedIndex> {
   const index: PublishedIndex = new Map();
-  for (const c of await getCourses()) for (const l of c.lessons) if (l.status === "ready") index.set(l.id, { id: l.id, title: l.title, steps: l.steps });
+  for (const c of await (opts.drafts ? getAllCourses() : getCourses())) {
+    for (const l of c.lessons) {
+      if (l.status === "ready") index.set(l.id, { id: l.id, title: l.title, steps: l.steps });
+      else if (opts.drafts) index.set(l.id, { id: l.id, title: l.title, steps: l.steps, draft: true });
+    }
+  }
   return index;
 }
 
@@ -51,9 +59,9 @@ export async function memberRoute(userId: string): Promise<Route> {
   return resolveRoute(chosen, onboarding?.ai_tool);
 }
 
-/** Everything the path pages need for one member. */
-export async function memberPath(userId: string): Promise<{ path: CohortPath; route: Route; published: PublishedIndex; progress: PathProgress; states: Awaited<ReturnType<typeof memberProgressStates>> }> {
-  const [p, route, published, courses] = await Promise.all([getPath(), memberRoute(userId), getPublishedIndex(), getCourses()]);
+/** Everything the path pages need for one member. `drafts: true` only for the team (draft preview). */
+export async function memberPath(userId: string, opts: { drafts?: boolean } = {}): Promise<{ path: CohortPath; route: Route; published: PublishedIndex; progress: PathProgress; states: Awaited<ReturnType<typeof memberProgressStates>> }> {
+  const [p, route, published, courses] = await Promise.all([getPath(), memberRoute(userId), getPublishedIndex(opts), opts.drafts ? getAllCourses() : getCourses()]);
   const states = await memberProgressStates(userId, courses);
   return { path: p, route, published, states, progress: pathProgress(p, route.tool, published, states) };
 }

@@ -72,7 +72,9 @@
       "outcome": "Choose one target user and one journey to ship. Write GitHub issues with acceptance criteria.",
       "intro": "Small and specific beats big and vague. Pick the one journey a first user could finish in a few minutes.",
       "lessons": {
-        "any": [],
+        "any": [
+          "marketing/1-markets-customers-and-pain"
+        ],
         "claude": [],
         "codex": []
       },
@@ -105,13 +107,13 @@
         "owner": "sujay",
         "notion": [
           {
-            "title": "Marketing for Founders (90-Day Company Operator page)",
-            "url": "https://app.notion.com/p/90-Day-Company-Operator-Marketing-Sales-Strategy-Finance-Growth-3bea5f07931181089360daf0730fa69e",
-            "state": "no-access"
+            "title": "Marketing Day 2 — Markets, Customers & Pain",
+            "url": "https://app.notion.com/p/5d9a1181f3c482bea48901bc4bb6bd52",
+            "state": "imported"
           }
         ],
         "missing": [
-          "Reviewed lesson: choosing the user and journey (Marketing stubs 1 and 2 are drafts)",
+          "Founder-sized review of the Markets lesson (examples are B2B; Claude wrote the quiz)",
           "GitHub issues skill or prompt in aipe-labs-repo (toolkit is empty)"
         ]
       }
@@ -182,7 +184,9 @@
       "outcome": "Finish the core journey and add a test that checks its expected behaviour.",
       "intro": "One test that proves the journey works beats ten that prove nothing.",
       "lessons": {
-        "any": [],
+        "any": [
+          "scalable-engineering/4-testing-strategy-and-test-pyramid"
+        ],
         "claude": [],
         "codex": [
           "codex/4-mcp-api-routes-debugging-and-tool-safety"
@@ -211,7 +215,9 @@
         ]
       },
       "optional": [
-        "claude-code/6-parallel-development-and-agentic-validation-worktrees-chrome"
+        "claude-code/6-parallel-development-and-agentic-validation-worktrees-chrome",
+        "full-stack-engineering/7-vertical-slice-and-architecture-review",
+        "full-stack-engineering/14-integration-test-and-threat-model"
       ],
       "source": {
         "owner": "hitesh",
@@ -219,6 +225,11 @@
           {
             "title": "Codex Day 4 — MCP, API Routes, Debugging & Tool Safety",
             "url": "https://app.notion.com/p/429a28a08d8481848d0bd563ea738f84",
+            "state": "imported"
+          },
+          {
+            "title": "Full Stack Day 22 — Testing Strategy and Test Pyramid",
+            "url": "https://app.notion.com/p/3d95fd42c89b8104b126dd17d2cdb3a9",
             "state": "imported"
           }
         ],
@@ -233,7 +244,9 @@
       "outcome": "Review permissions, secrets, dependency risks, and data handling as applicable. Fix a verified issue or record the evidence for the checks that passed.",
       "intro": "Check only what applies to your app. A short, honest record of what you checked is the deliverable.",
       "lessons": {
-        "any": [],
+        "any": [
+          "scalable-engineering/5-secrets-configuration-and-least-privilege"
+        ],
         "claude": [],
         "codex": [
           "codex/5-agent-roles-delegation-and-security-qa-reviews"
@@ -285,6 +298,11 @@
             "title": "Full Stack Day 26 — AI Coding Agent Safety",
             "url": "https://app.notion.com/p/3d95fd42c89b814f94c1c4cac18be38c",
             "state": "imported"
+          },
+          {
+            "title": "Full Stack Day 24 — Secrets, Configuration and Least Privilege",
+            "url": "https://app.notion.com/p/3d95fd42c89b818e921ccbadca98e0ff",
+            "state": "imported"
           }
         ],
         "missing": [
@@ -298,7 +316,9 @@
       "outcome": "Open a PR, run CI, deploy a preview, and smoke-test the journey.",
       "intro": "A preview URL is how the team and your first users will see the work.",
       "lessons": {
-        "any": [],
+        "any": [
+          "scalable-engineering/5-ci-cd-and-software-supply-chain"
+        ],
         "claude": [
           "claude-code/6-parallel-development-and-agentic-validation-worktrees-chrome"
         ],
@@ -347,6 +367,11 @@
           {
             "title": "Codex Day 6 — Worktrees, Parallel Codex, CI, Testing & Performance",
             "url": "https://app.notion.com/p/429a28a08d8481a99730c1ae5508cce8",
+            "state": "imported"
+          },
+          {
+            "title": "Full Stack Day 23 — CI/CD and Software Supply Chain",
+            "url": "https://app.notion.com/p/3d95fd42c89b810cbbb4e8572606693e",
             "state": "imported"
           }
         ],
@@ -487,10 +512,7 @@
       "outcome": "Deploy the pilot. Verify the domain or hosted URL and transactional email where required.",
       "intro": "Aim for a plain deploy on Vercel + Supabase. Custom domains are optional.",
       "lessons": {
-        "any": [
-          "scalable-engineering/5-secrets-configuration-and-least-privilege",
-          "scalable-engineering/5-ci-cd-and-software-supply-chain"
-        ],
+        "any": [],
         "claude": [],
         "codex": []
       },
@@ -517,7 +539,10 @@
           }
         ]
       },
-      "optional": [],
+      "optional": [
+        "scalable-engineering/5-secrets-configuration-and-least-privilege",
+        "scalable-engineering/5-ci-cd-and-software-supply-chain"
+      ],
       "source": {
         "owner": "hitesh",
         "notion": [
@@ -545,8 +570,7 @@
       "intro": "Payments are optional. If you take them, use sandbox mode only. A pilot does not depend on live payments.",
       "lessons": {
         "any": [
-          "scalable-engineering/7-incident-debugging-and-game-day",
-          "scalable-engineering/4-testing-strategy-and-test-pyramid"
+          "scalable-engineering/7-incident-debugging-and-game-day"
         ],
         "claude": [],
         "codex": []
@@ -569,6 +593,7 @@
         ]
       },
       "optional": [
+        "scalable-engineering/4-testing-strategy-and-test-pyramid",
         "scalable-engineering/4-load-testing-and-performance-budget"
       ],
       "source": {
@@ -669,7 +694,9 @@
       "outcome": "Publish a landing page or launch page with a clear call to action and a way to measure interest.",
       "intro": "One page, one call to action, one number you can watch.",
       "lessons": {
-        "any": [],
+        "any": [
+          "marketing/3-landing-pages-and-conversion-turning-attention-into-action"
+        ],
         "claude": [],
         "codex": []
       },
@@ -700,13 +727,13 @@
         "owner": "sujay",
         "notion": [
           {
-            "title": "Marketing for Founders (90-Day Company Operator page)",
-            "url": "https://app.notion.com/p/90-Day-Company-Operator-Marketing-Sales-Strategy-Finance-Growth-3bea5f07931181089360daf0730fa69e",
-            "state": "no-access"
+            "title": "Marketing Day 20 — Landing Pages & Conversion",
+            "url": "https://app.notion.com/p/3c5a1181f3c4832fa24e01c20bcfd7d1",
+            "state": "imported"
           }
         ],
         "missing": [
-          "Reviewed lesson: a landing page that converts (Marketing 3 and 4 are stubs)"
+          "Review of the imported lesson (Claude wrote the quiz)"
         ]
       }
     },
@@ -716,7 +743,9 @@
       "outcome": "Run one acquisition experiment and record the first feedback or response.",
       "intro": "One channel, one message, one audience. Then write down what came back.",
       "lessons": {
-        "any": [],
+        "any": [
+          "marketing/6-channel-strategy-where-demand-should-be-captured-or-created"
+        ],
         "claude": [],
         "codex": []
       },
@@ -752,13 +781,14 @@
         "owner": "sujay",
         "notion": [
           {
-            "title": "Marketing for Founders (90-Day Company Operator page)",
-            "url": "https://app.notion.com/p/90-Day-Company-Operator-Marketing-Sales-Strategy-Finance-Growth-3bea5f07931181089360daf0730fa69e",
-            "state": "no-access"
+            "title": "Marketing Day 17 — Channel Strategy",
+            "url": "https://app.notion.com/p/f4fa1181f3c482d3aa2401fe3acf2a03",
+            "state": "imported"
           }
         ],
         "missing": [
-          "Reviewed lessons: first-100-users and building in public (Marketing 5 and 6 are stubs)"
+          "Review of the imported lesson (Claude wrote the quiz)",
+          "Building-in-public lesson (Marketing 5 is a stub)"
         ]
       }
     },

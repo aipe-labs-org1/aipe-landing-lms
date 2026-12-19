@@ -4,6 +4,7 @@ import { requireMember } from "@/lib/auth";
 import { COHORT } from "@/lib/cohort";
 import { getCourses } from "@/lib/content";
 import { nextAction, TOOL_LABEL } from "@/lib/path-logic";
+import { isAdmin } from "@/lib/env";
 import { memberPath } from "@/lib/path";
 import { courseProgress } from "@/lib/progress";
 
@@ -11,7 +12,7 @@ export const metadata = { title: "Your Cohort 1 path" };
 
 export default async function LearnPage() {
   const member = await requireMember();
-  const [courses, { path, route, published, states, progress }] = await Promise.all([getCourses(), memberPath(member.id)]);
+  const [courses, { path, route, published, states, progress }] = await Promise.all([getCourses(), memberPath(member.id, { drafts: isAdmin(member.email) })]);
 
   const all = courses.flatMap((c) => c.lessons.map((l) => ({ ...l, courseTitle: c.title })));
   const last = member.lastLesson ? all.find((l) => l.id === member.lastLesson) : undefined;
