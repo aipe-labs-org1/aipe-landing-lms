@@ -71,7 +71,7 @@ test("cohort facts the pages depend on", () => {
 test("draft lessons are hidden from members but listed for the team (QA #49)", async () => {
   const all = await getAllCourses();
   const drafts = all.flatMap((c) => c.lessons.filter((l) => l.status === "draft").map((l) => ({ course: c.slug, slug: l.slug })));
-  assert.ok(drafts.some((d) => d.course === "claude-code" && d.slug === "1-welcome"), "Claude Code Welcome is a draft");
+  assert.ok(drafts.some((d) => d.course === "marketing" && d.slug === "7-demo"), "Marketing Demo stub is a draft");
   const member = await getCourses();
   for (const d of drafts) {
     const course = member.find((c) => c.slug === d.course);

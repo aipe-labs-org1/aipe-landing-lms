@@ -113,9 +113,11 @@ test("existing completion counts: a reused lesson that is already finished is do
 
 test("a day is complete only with every task ticked, evidence submitted and required lessons done", async () => {
   const { published } = await realIndexes();
-  const d = cohort.days[1]; // day 2: no lessons, so only tasks and evidence
+  // A day with no published required lessons, so only tasks and evidence count (changes as lessons are published).
+  const d = cohort.days.find((x) => dayView(x, "codex", published, new Map()).lessons.length === 0)!;
+  assert.ok(d, "some day has no published required lessons");
   const tasks = (n: number): LessonState => ({ practical: { done: n === d.tasks.length, data: { checked: Array.from({ length: n }, (_, i) => i) } } });
-  const base = (st: LessonState): States => new Map([[dayLessonId(2), st]]);
+  const base = (st: LessonState): States => new Map([[dayLessonId(d.day), st]]);
 
   assert.equal(dayView(d, "codex", published, base({})).complete, false);
   assert.equal(dayView(d, "codex", published, base(tasks(d.tasks.length))).complete, false, "tasks alone are not enough");
@@ -203,10 +205,10 @@ test("the source map covers every day with owner, evidence and readiness", async
     assert.ok(["hitesh", "sujay"].includes(r.owner));
     assert.ok(r.evidence.length > 0);
   }
-  // Day 1 has a published lesson on both routes; Day 12 has none yet, so the team sees it as a gap.
+  // Day 1 has a published lesson on both routes; a day without published lessons shows as a gap for the team.
   assert.equal(rows[0].readiness, "lesson");
-  assert.equal(rows[11].readiness, "activity");
-  assert.ok(rows[11].missing.length > 0);
+  const gap = rows.find((r) => r.readiness === "activity");
+  if (gap) assert.ok(gap.missing.length > 0);
 });
 
 test("lesson pages know which days use them", () => {
