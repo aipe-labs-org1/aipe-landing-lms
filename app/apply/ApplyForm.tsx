@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { apply, type ApplyState } from "./actions";
 
-export function ApplyForm({ submitLabel }: { submitLabel: string }) {
+export function ApplyForm({ submitLabel, defaultEmail }: { submitLabel: string; defaultEmail?: string }) {
   const [state, action, pending] = useActionState<ApplyState, FormData>(apply, {});
   const v = state.values ?? {};
   const e = state.errors ?? {};
@@ -21,7 +21,7 @@ export function ApplyForm({ submitLabel }: { submitLabel: string }) {
 
       <div className="field">
         <label htmlFor="email">Email</label>
-        <input id="email" name="email" type="email" autoComplete="email" required defaultValue={v.email}
+        <input id="email" name="email" type="email" autoComplete="email" required defaultValue={v.email ?? defaultEmail}
           aria-invalid={!!e.email} aria-describedby={e.email ? "email-error" : "email-hint"} />
         {e.email ? <span className="error" id="email-error">{e.email}</span>
           : <span className="hint" id="email-hint">This becomes your course login.</span>}

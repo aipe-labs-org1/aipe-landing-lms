@@ -3,6 +3,8 @@ import { Topbar } from "@/components/Topbar";
 import { cohortFull } from "@/lib/applications";
 import { dbConfigured } from "@/lib/db";
 import { applicationsClosed, COHORT, deadlineLabel, startLabel } from "@/lib/cohort";
+import { sessionEmail } from "@/lib/auth";
+import { googleConfigured } from "@/lib/google-oauth";
 import { ApplyForm } from "./ApplyForm";
 
 export const metadata = { title: `Apply for ${COHORT.name}` };
@@ -19,6 +21,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
     console.error("apply: database check failed", err);
     return <NotOpenYet />;
   }
+  const signedIn = await sessionEmail();
   const closed = applicationsClosed();
   const deadline = deadlineLabel();
   const waitlist = full || closed;
@@ -27,6 +30,11 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
     <>
       <Topbar />
       <main className="narrow stack">
+        {from === "google" && (
+          <div className="notice warn">
+            You&apos;re signed in{signedIn ? <> as <b>{signedIn}</b></> : ""}, but there&apos;s no paid seat for that email yet. Apply below; once you&apos;re accepted and paid, your courses unlock.
+          </div>
+        )}
         {from === "learn" && (
           <div className="notice warn">
             Courses unlock once your seat is paid. Apply below, or <Link href="/login">log in</Link> with the email you paid with.
@@ -58,7 +66,10 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
           </div>
         )}
 
-        <ApplyForm submitLabel={waitlist ? "Join the waitlist" : "Send application"} />
+        {!signedIn && googleConfigured() && (
+          <a className="btn" href="/auth/google?next=%2Fapply">Continue with Google</a>
+        )}
+        <ApplyForm submitLabel={waitlist ? "Join the waitlist" : "Send application"} defaultEmail={signedIn ?? undefined} />
       </main>
     </>
   );

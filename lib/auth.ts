@@ -20,7 +20,7 @@ export function normalizeEmail(email: string): string {
 }
 
 /** Who may log in: paid members of this cohort, and the team. */
-async function canLogIn(email: string): Promise<boolean> {
+export async function canLogIn(email: string): Promise<boolean> {
   if (isAdmin(email)) return true;
   const rows = await db()`
     select 1 from cohort.users u join cohort.enrollments e on e.user_id = u.id
