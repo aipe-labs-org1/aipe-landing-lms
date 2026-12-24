@@ -1,7 +1,6 @@
-// Google sign-in claim checks and the demo-login gate. No network.
+// Google sign-in claim checks. No network.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkDemoLogin, demoLoginEnabled } from "../lib/demo.ts";
 import { googleAuthUrl, googleConfigured, profileFromIdToken, safeNext } from "../lib/google-oauth.ts";
 
 const NOW = Date.UTC(2026, 11, 21);
@@ -33,14 +32,4 @@ test("googleAuthUrl and config", () => {
 test("safeNext only allows local paths", () => {
   assert.equal(safeNext("/learn/x"), "/learn/x");
   for (const bad of ["//evil.test", "https://evil.test", "/\\evil.test", null, 5]) assert.equal(safeNext(bad), "/learn");
-});
-
-test("demo login: off without a long password; only the two demo emails; wrong password fails", () => {
-  const on = { DEMO_LOGIN_PASSWORD: "a-long-demo-password" };
-  assert.equal(demoLoginEnabled({}), false);
-  assert.equal(demoLoginEnabled({ DEMO_LOGIN_PASSWORD: "short" }), false);
-  assert.equal(checkDemoLogin("aipedemouser1@aipelabs.com", "a-long-demo-password", {}), false);
-  assert.equal(checkDemoLogin("AipeDemoUser2@aipelabs.com", "a-long-demo-password", on), true);
-  assert.equal(checkDemoLogin("aipedemouser1@aipelabs.com", "nope", on), false);
-  assert.equal(checkDemoLogin("someone@else.com", "a-long-demo-password", on), false);
 });

@@ -2,9 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Topbar } from "@/components/Topbar";
 import { canLogIn, sessionEmail } from "@/lib/auth";
-import { demoLoginEnabled } from "@/lib/demo";
 import { googleConfigured } from "@/lib/google-oauth";
-import { DemoLoginForm, LoginForm } from "./LoginForm";
+import { LoginForm } from "./LoginForm";
 
 export const metadata = { title: "Log in" };
 
@@ -51,7 +50,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </>
         )}
         <LoginForm next={safe} />
-        {demoLoginEnabled() && <DemoLoginForm next={safe} />}
         <p className="small dim">
           Not a member yet? <Link href="/apply">Apply for Cohort 1</Link>. Signing in with Google doesn&apos;t grant a seat; courses unlock once your seat is paid.
         </p>
