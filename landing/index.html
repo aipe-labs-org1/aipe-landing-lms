@@ -288,7 +288,7 @@ section .desc { font-size: 17px; color: var(--text-muted); max-width: 620px; mar
       <a class="nav-link" href="#tracks">Courses</a>
       <a class="nav-link" href="#how">How it works</a>
       <a class="nav-link" href="#faq">FAQ</a>
-      <a class="nav-link" href="/login">Log in</a>
+      <a class="nav-link" id="nav-login" href="/login">Log in</a>
       <a class="nav-cta" href="/apply">Apply</a>
     </nav>
   </div>
@@ -568,7 +568,7 @@ section .desc { font-size: 17px; color: var(--text-muted); max-width: 620px; mar
       </div>
       <div class="footer-col">
         <h4>Connect</h4>
-        <a href="/login">Member login</a>
+        <a id="foot-login" href="/login">Member login</a>
         <a href="https://x.com/aipe_labs" target="_blank" rel="noopener">X / Twitter</a>
         <a href="mailto:hello@aipelabs.com">hello@aipelabs.com</a>
       </div>
@@ -583,6 +583,19 @@ function toggleFaq(el) {
   var a = el.querySelector('.faq-a');
   a.style.maxHeight = a.style.maxHeight ? '' : a.scrollHeight + 'px';
 }
+</script>
+<script>
+// Signed in? Swap "Log in" for the member's way back in, plus Log out. Static page, so ask /api/me.
+fetch("/api/me",{credentials:"same-origin"}).then(function(r){return r.ok?r.json():null}).then(function(me){
+  if(!me||!me.email)return;
+  var a=document.getElementById("nav-login"),f=document.getElementById("foot-login");
+  var href=me.member?"/learn":"/apply",label=me.member?"Your courses":"Your account";
+  if(a){a.href=href;a.textContent=label;
+    var form=document.createElement("form");form.action="/logout";form.method="post";form.style.display="inline";
+    var b=document.createElement("button");b.type="submit";b.className="nav-link";b.textContent="Log out";
+    b.style.cssText="background:none;border:0;cursor:pointer;font:inherit";form.appendChild(b);a.after(form);}
+  if(f){f.href=href;f.textContent=label;}
+}).catch(function(){});
 </script>
 </body>
 </html>

@@ -3,7 +3,7 @@ import { Topbar } from "@/components/Topbar";
 import { cohortFull } from "@/lib/applications";
 import { dbConfigured } from "@/lib/db";
 import { applicationsClosed, COHORT, deadlineLabel, startLabel } from "@/lib/cohort";
-import { sessionEmail } from "@/lib/auth";
+import { canLogIn, sessionEmail } from "@/lib/auth";
 import { googleConfigured } from "@/lib/google-oauth";
 import { ApplyForm } from "./ApplyForm";
 
@@ -22,6 +22,7 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
     return <NotOpenYet />;
   }
   const signedIn = await sessionEmail();
+  const hasSeat = signedIn ? await canLogIn(signedIn) : false;
   const closed = applicationsClosed();
   const deadline = deadlineLabel();
   const waitlist = full || closed;
@@ -30,16 +31,18 @@ export default async function ApplyPage({ searchParams }: { searchParams: Promis
     <>
       <Topbar />
       <main className="narrow stack">
-        {from === "google" && (
+        {signedIn && !hasSeat ? (
           <div className="notice warn">
-            You&apos;re signed in{signedIn ? <> as <b>{signedIn}</b></> : ""}, but there&apos;s no paid seat for that email yet. Apply below; once you&apos;re accepted and paid, your courses unlock.
+            You&apos;re signed in as <b>{signedIn}</b>, but there&apos;s no paid seat for that email yet. Apply below; once you&apos;re accepted and paid, your courses unlock.{" "}
+            <form action="/logout" method="post" style={{ display: "inline" }}>
+              <button className="linkbtn" type="submit">Not you? Log out</button>
+            </form>
           </div>
-        )}
-        {from === "learn" && (
+        ) : from === "learn" ? (
           <div className="notice warn">
             Courses unlock once your seat is paid. Apply below, or <Link href="/login">log in</Link> with the email you paid with.
           </div>
-        )}
+        ) : null}
         <div>
           <div className="label">AIPE Labs · {COHORT.name}</div>
           {waitlist ? (
