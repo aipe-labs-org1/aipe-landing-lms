@@ -7,11 +7,7 @@ import { test } from "node:test";
 import {
   addUserToChannel,
   adminInviteToWorkspace,
-  cohortChannelName,
-  createCohortChannel,
-  createCommunityChannel,
   describeSlackError,
-  ensureChannel,
   getSlackUserByEmail,
   removeUserFromChannel,
   slackApi,
@@ -42,101 +38,6 @@ function fakeSlack(routes: Routes) {
   const count = (method: string) => calls.filter((c) => c.method === method).length;
   return { calls, count, opts: { token: "xoxb-test", fetchImpl, ...NO_WAIT } };
 }
-
-// ---------- Naming ----------
-
-test("cohort channel names are zero-padded: 1, 2, 3, 10", () => {
-  assert.equal(cohortChannelName(1), "aipelabs-cohort-01");
-  assert.equal(cohortChannelName(2), "aipelabs-cohort-02");
-  assert.equal(cohortChannelName(3), "aipelabs-cohort-03");
-  assert.equal(cohortChannelName(10), "aipelabs-cohort-10");
-  assert.equal(cohortChannelName("cohort-1"), "aipelabs-cohort-01");
-  assert.throws(() => cohortChannelName("pilot"));
-  assert.throws(() => cohortChannelName(0));
-});
-
-// ---------- Channels ----------
-
-function channelWorld(initial: { id: string; name: string; is_member: boolean }[] = []) {
-  const channels = [...initial];
-  return {
-    channels,
-    routes: {
-      "conversations.list": () => ({ ok: true, channels, response_metadata: { next_cursor: "" } }),
-      "conversations.create": (b: Record<string, unknown>) => {
-        if (channels.some((c) => c.name === b.name)) return { ok: false, error: "name_taken" };
-        const c = { id: `C${channels.length + 1}`, name: String(b.name), is_member: true };
-        channels.push(c);
-        return { ok: true, channel: c };
-      },
-      "conversations.join": () => ({ ok: true }),
-      "conversations.setTopic": () => ({ ok: true }),
-      "chat.postMessage": () => ({ ok: true, ts: "1.1" }),
-      "pins.add": () => ({ ok: true }),
-    } as Routes,
-  };
-}
-
-test("createCohortChannel creates once with topic and pinned welcome, then reuses it (no duplicates)", async () => {
-  const w = channelWorld();
-  const s = fakeSlack(w.routes);
-  const first = await createCohortChannel(1, { topic: "t", welcome: "w" }, s.opts);
-  const second = await createCohortChannel(1, { topic: "t", welcome: "w" }, s.opts);
-  assert.deepEqual(first, { id: "C1", name: "aipelabs-cohort-01", created: true });
-  assert.deepEqual(second, { id: "C1", name: "aipelabs-cohort-01", created: false });
-  assert.equal(s.count("conversations.create"), 1);
-  assert.equal(s.count("conversations.setTopic"), 1);
-  assert.equal(s.count("chat.postMessage"), 1);
-  assert.equal(s.count("pins.add"), 1);
-});
-
-test("an existing channel is reused, and the bot joins it if it isn't in it", async () => {
-  const w = channelWorld([{ id: "C9", name: "aipelabs-cohort-02", is_member: false }]);
-  const s = fakeSlack(w.routes);
-  assert.deepEqual(await createCohortChannel(2, { topic: "t" }, s.opts), { id: "C9", name: "aipelabs-cohort-02", created: false });
-  assert.equal(s.count("conversations.create"), 0);
-  assert.equal(s.count("conversations.join"), 1);
-  assert.equal(s.count("conversations.setTopic"), 0, "never rewrites an existing channel's topic");
-});
-
-test("a create race (name_taken) resolves to the existing channel", async () => {
-  let listed = 0;
-  const s = fakeSlack({
-    "conversations.list": () => (listed++ === 0 ? { ok: true, channels: [] } : { ok: true, channels: [{ id: "C5", name: "x", is_member: true }] }),
-    "conversations.create": () => ({ ok: false, error: "name_taken" }),
-  });
-  assert.deepEqual(await ensureChannel("x", {}, s.opts), { id: "C5", name: "x", created: false });
-});
-
-test("channel lookup pages through conversations.list", async () => {
-  const s = fakeSlack({
-    "conversations.list": (b) =>
-      b.cursor ? { ok: true, channels: [{ id: "C2", name: "x", is_member: true }] } : { ok: true, channels: [], response_metadata: { next_cursor: "p2" } },
-  });
-  assert.deepEqual(await ensureChannel("x", {}, s.opts), { id: "C2", name: "x", created: false });
-});
-
-test("community channel by configured id: joins if public, never renames or re-topics it", async () => {
-  const s = fakeSlack({
-    "conversations.info": () => ({ ok: true, channel: { id: "C0BQYNR3QLQ", name: "aipelabs-community", is_member: false, is_private: false } }),
-    "conversations.join": () => ({ ok: true }),
-  });
-  assert.deepEqual(await createCommunityChannel({ topic: "t" }, s.opts, "C0BQYNR3QLQ"), { id: "C0BQYNR3QLQ", name: "aipelabs-community", created: false });
-  assert.deepEqual(s.calls.map((c) => c.method), ["conversations.info", "conversations.join"]);
-
-  const priv = fakeSlack({ "conversations.info": () => ({ ok: true, channel: { id: "G1", name: "p", is_member: false, is_private: true } }) });
-  await assert.rejects(createCommunityChannel({}, priv.opts, "G1"), (e: SlackError) => e.code === "not_in_channel");
-});
-
-test("community channel without an id is found or created by name", async () => {
-  const w = channelWorld();
-  const s = fakeSlack(w.routes);
-  const r = await createCommunityChannel({ topic: "t" }, s.opts, "");
-  assert.equal(r.name, "aipelabs-community");
-  assert.equal(r.created, true);
-});
-
-// ---------- Members ----------
 
 test("user lookup: found, not in the workspace, deactivated", async () => {
   const s = fakeSlack({
@@ -225,7 +126,7 @@ function member(over: Partial<SlackMember> = {}): TestMember {
 function store(m: TestMember, extra: Partial<FlowDeps> = {}) {
   const events: { action: string; detail: Record<string, unknown> }[] = [];
   const deps: FlowDeps = {
-    channels: async () => ({ community: "CCOMM", cohort: "CCOH" }),
+    channels: async () => ({ cohort: "CCOH" }),
     save: async (p: SlackPatch) => { Object.assign(m, p); },
     log: async (action, detail) => { events.push({ action, detail }); },
     inviteLink: "https://join.slack.com/t/aipelabs/shared_invite/x",
@@ -255,26 +156,26 @@ function workspace(users: Record<string, string>, inChannel: Record<string, Set<
   });
 }
 
-test("a paid member already in the workspace is added to both channels and marked joined", async () => {
+test("a paid member already in the workspace is added to the private cohort channel and marked joined", async () => {
   const ws = workspace({ "meera@x.com": "U1" });
   const st = store(member(), { slack: ws.opts });
   const r = await runSlackOnboarding(st.m, st.deps);
   assert.deepEqual(r, { ok: true, status: "joined" });
   assert.equal(st.m.slack_user_id, "U1");
-  assert.equal(st.m.slack_community_status, "added");
   assert.equal(st.m.slack_cohort_status, "added");
+  assert.equal(st.m.slack_community_status ?? null, null, "general and Q&A auto-join in Slack; the app never touches them");
   assert.equal(st.m.slack_error, null);
-  assert.deepEqual(st.actions(), ["onboard_slack", "slack_channel_added", "slack_channel_added", "slack_added"]);
+  assert.deepEqual(st.actions(), ["onboard_slack", "slack_channel_added", "slack_added"]);
+  assert.deepEqual(ws.calls.filter((c) => c.method === "conversations.invite").map((c) => c.body.channel), ["CCOH"]);
 });
 
-test("already in both channels: still joined, nothing duplicated; running twice is harmless", async () => {
-  const chans = { CCOMM: new Set(["U1"]), CCOH: new Set(["U1"]) };
+test("already in the cohort channel: still joined, nothing duplicated; running twice is harmless", async () => {
+  const chans = { CCOH: new Set(["U1"]) };
   const ws = workspace({ "meera@x.com": "U1" }, chans);
   const st = store(member(), { slack: ws.opts });
   assert.equal((await runSlackOnboarding(st.m, st.deps)).status, "joined");
-  assert.equal(st.m.slack_community_status, "already");
+  assert.equal(st.m.slack_cohort_status, "already");
   assert.equal((await runSlackOnboarding(st.m, st.deps)).status, "joined");
-  assert.equal(chans.CCOMM.size, 1);
   assert.equal(chans.CCOH.size, 1);
   assert.equal(ws.count("users.lookupByEmail"), 1, "second run uses the stored user id");
 });
@@ -322,22 +223,29 @@ test("invalid email: failed with a clear reason, no Slack calls", async () => {
   assert.equal(ws.calls.length, 0);
 });
 
-test("one channel failing doesn't stop the other; retrying just that channel finishes the job", async () => {
-  const fail: Record<string, string> = { CCOMM: "channel_not_found" };
+test("cohort channel failing is reported with what to do; retrying the channel finishes the job", async () => {
+  const fail: Record<string, string> = { CCOH: "channel_not_found" };
   const ws = workspace({ "meera@x.com": "U1" }, {}, fail);
   const st = store(member(), { slack: ws.opts });
   const r = await runSlackOnboarding(st.m, st.deps);
   assert.equal(r.ok, false);
   assert.equal(st.m.slack_invite_status, "failed");
-  assert.equal(st.m.slack_community_status, "failed");
-  assert.equal(st.m.slack_cohort_status, "added");
-  assert.match(String(st.m.slack_error), /Community channel: The bot can't see that channel/);
+  assert.equal(st.m.slack_cohort_status, "failed");
+  assert.match(String(st.m.slack_error), /Cohort channel: The bot can't see that channel.*SLACK_COHORT_CHANNEL_ID/);
 
-  delete fail.CCOMM;
-  const before = ws.count("conversations.invite");
-  assert.deepEqual(await runSlackOnboarding(st.m, st.deps, { steps: ["community"] }), { ok: true, status: "joined" });
-  assert.equal(ws.count("conversations.invite") - before, 1, "only the community channel was retried");
+  delete fail.CCOH;
+  assert.deepEqual(await runSlackOnboarding(st.m, st.deps, { steps: ["cohort"] }), { ok: true, status: "joined" });
   assert.equal(st.m.slack_error, null);
+});
+
+test("cohort channel id not configured: failed with a clear reason, nobody is marked joined, no channel is created", async () => {
+  const ws = workspace({ "meera@x.com": "U1" });
+  const st = store(member(), { slack: ws.opts, channels: async () => { throw new Error("SLACK_COHORT_CHANNEL_ID isn't set. Create the private channel"); } });
+  const r = await runSlackOnboarding(st.m, st.deps);
+  assert.equal(r.ok, false);
+  assert.equal(st.m.slack_invite_status, "failed");
+  assert.match(String(st.m.slack_error), /SLACK_COHORT_CHANNEL_ID/);
+  assert.equal(ws.count("conversations.create"), 0);
 });
 
 test("Slack outage: the flow returns a failure instead of throwing, so payment and email carry on", async () => {
@@ -374,10 +282,10 @@ test("welcome email goes out before Slack runs, and Slack never throws into paym
 
 // ---------- Offboarding ----------
 
-test("offboarding removes the cohort channel only, keeps community, and is safe to repeat", async () => {
+test("offboarding removes the cohort channel only, keeps the public channels, and is safe to repeat", async () => {
   const chans = { CCOMM: new Set(["U1"]), CCOH: new Set(["U1"]) };
   const ws = workspace({ "meera@x.com": "U1" }, chans);
-  const st = store(member({ slack_user_id: "U1", slack_invite_status: "joined", slack_community_status: "added", slack_cohort_status: "added" }), { slack: ws.opts });
+  const st = store(member({ slack_user_id: "U1", slack_invite_status: "joined", slack_cohort_status: "added" }), { slack: ws.opts });
   assert.deepEqual(await runSlackOffboarding(st.m, st.deps), { ok: true, status: "removed" });
   assert.equal(chans.CCOH.has("U1"), false);
   assert.equal(chans.CCOMM.has("U1"), true, "alumni stay in the community channel");

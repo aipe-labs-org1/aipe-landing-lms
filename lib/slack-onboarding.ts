@@ -1,17 +1,7 @@
 import "server-only";
-import { COHORT, startLabel } from "./cohort";
+import { COHORT } from "./cohort";
 import { db } from "./db";
-import { appUrl } from "./env";
-import {
-  cohortChannelName,
-  cohortNumber,
-  createCohortChannel,
-  createCommunityChannel,
-  describeSlackError,
-  getChannelById,
-  slackChannelUrl,
-  slackConfigured,
-} from "./slack";
+import { cohortNumber, describeSlackError, getChannelById, slackChannelUrl, slackConfigured } from "./slack";
 import { runSlackOffboarding, runSlackOnboarding, type FlowDeps, type FlowResult, type SlackMember, type SlackPatch, type SlackStep } from "./slack-flow";
 
 // Slack side of member onboarding (#31), wired to Postgres. Pay-first: runs after payment is verified
@@ -19,7 +9,7 @@ import { runSlackOffboarding, runSlackOnboarding, type FlowDeps, type FlowResult
 // the email. Per-member state lives on cohort.applications (slack_* columns, migration 007); every
 // attempt is also logged in cohort.application_events. The team sees and retries it in /admin/applications.
 
-const MEMBER_COLS = ["id", "email", "status", "slack_user_id", "slack_invite_status", "slack_community_status", "slack_cohort_status"] as const;
+const MEMBER_COLS = ["id", "email", "status", "slack_user_id", "slack_invite_status", "slack_cohort_status"] as const;
 type MemberRow = SlackMember & { status: string };
 
 async function logEvent(applicationId: string, action: string, actor: string, detail: Record<string, unknown>) {
@@ -29,96 +19,41 @@ async function logEvent(applicationId: string, action: string, actor: string, de
 }
 
 // ---------- Channels ----------
+// The private cohort channel is created by the team's Slack workflow (one per cohort), not by the app.
+// Its id goes in SLACK_COHORT_CHANNEL_ID and the bot is invited to it. The general and Q&A channels are
+// public and auto-join in Slack, so the app never touches them.
 
-const COMMUNITY_SETUP = {
-  topic: "AIPE Labs members and alumni: announcements, wins, help.",
-  welcome: [
-    "Welcome to the AIPE Labs community. Every member and alum is here; each cohort also has its own channel.",
-    "Guidelines: be kind, share what you ship, ask in public channels so everyone learns, no spam or cold DMs.",
-  ].join("\n"),
-};
-
-function cohortSetup() {
-  return {
-    topic: `${COHORT.name}: ${COHORT.courseDays}-day build sprint, starting ${startLabel()}. Courses: ${appUrl()}/learn`,
-    welcome: [
-      `Welcome to ${COHORT.name} of AIPE Labs. Kickoff: ${startLabel()} (time and call link are pinned here before Day 1).`,
-      `1. Log in to your courses: ${appUrl()}/learn`,
-      `2. Post one line here: what you'll demo on day ${COHORT.courseDays}.`,
-      "3. Post what you shipped each day, and ask for help here rather than in DMs, so everyone learns from the answer.",
-      "Guidelines: be kind, be specific about what's blocking you, no spam or self-promotion outside your demo.",
-    ].join("\n"),
-  };
-}
-
-/**
- * Creates or finds the community channel (SLACK_COMMUNITY_CHANNEL_ID if set) and this cohort's
- * #aipelabs-cohort-NN, and stores their ids. Idempotent: the admin "Create / repair channels" button
- * and the first payment both call it.
- */
-export async function setupSlackChannels(): Promise<{ community: string; cohort: string; created: string[] }> {
-  const c1 = await createCommunityChannel(COMMUNITY_SETUP);
-  const c2 = await createCohortChannel(cohortNumber(COHORT.id), cohortSetup());
-  await db().begin(async (tx) => {
-    // One community row, whatever its name.
-    await tx`delete from cohort.slack_channels where kind = 'community' and name <> ${c1.name}`;
-    await tx`
-      insert into cohort.slack_channels (name, kind, cohort, channel_id) values
-        (${c1.name}, 'community', null, ${c1.id}),
-        (${c2.name}, 'cohort', ${COHORT.id}, ${c2.id})
-      on conflict (name) do update set channel_id = excluded.channel_id, kind = excluded.kind, cohort = excluded.cohort`;
-  });
-  return { community: c1.id, cohort: c2.id, created: [c1, c2].filter((c) => c.created).map((c) => c.name) };
-}
-
-export type SlackChannelRow = { name: string; kind: string; cohort: string | null; channel_id: string };
-
-export async function storedSlackChannels(): Promise<SlackChannelRow[]> {
-  return (await db()`select name, kind, cohort, channel_id from cohort.slack_channels order by kind, name`) as never;
-}
-
-/** Channel ids for this cohort; creates the channels the first time they're needed. */
-async function channelIds(): Promise<{ community: string; cohort: string }> {
-  const rows = await storedSlackChannels();
-  const community = process.env.SLACK_COMMUNITY_CHANNEL_ID || rows.find((r) => r.kind === "community")?.channel_id;
-  const cohort = rows.find((r) => r.kind === "cohort" && r.cohort === COHORT.id)?.channel_id;
-  if (community && cohort) return { community, cohort };
-  const made = await setupSlackChannels();
-  return { community: made.community, cohort: made.cohort };
+/** The cohort channel id, or a readable error the admin can act on. */
+async function channelIds(): Promise<{ cohort: string }> {
+  const cohort = process.env.SLACK_COHORT_CHANNEL_ID?.trim();
+  if (!cohort) {
+    throw new Error(`SLACK_COHORT_CHANNEL_ID isn't set. Create the private channel for ${COHORT.name} with the Slack workflow, invite the bot to it, and put its id in SLACK_COHORT_CHANNEL_ID.`);
+  }
+  return { cohort };
 }
 
 export type ChannelOverview = {
-  kind: "community" | "cohort";
   label: string;
   name: string;
   channelId: string | null;
   url: string | null;
   members: number | null;
-  status: "ok" | "not_created" | "error";
+  status: "ok" | "not_configured" | "error";
   error: string | null;
 };
 
-/** Admin "Cohort setup": both channels, whether they exist, and live member counts. */
-export async function channelOverview(): Promise<ChannelOverview[]> {
-  const rows = await storedSlackChannels().catch(() => []);
-  const want = [
-    { kind: "community" as const, label: "All cohorts", row: rows.find((r) => r.kind === "community"), name: process.env.SLACK_COMMUNITY_CHANNEL || "aipelabs-community" },
-    { kind: "cohort" as const, label: `Cohort ${cohortNumber(COHORT.id)}`, row: rows.find((r) => r.kind === "cohort" && r.cohort === COHORT.id), name: cohortChannelName(COHORT.id) },
-  ];
-  return Promise.all(
-    want.map(async (w): Promise<ChannelOverview> => {
-      const id = (w.kind === "community" && process.env.SLACK_COMMUNITY_CHANNEL_ID) || w.row?.channel_id || null;
-      const base = { kind: w.kind, label: w.label, name: w.row?.name ?? w.name, channelId: id, url: id ? slackChannelUrl(id) : null };
-      if (!id) return { ...base, members: null, status: "not_created", error: null };
-      if (!slackConfigured()) return { ...base, members: null, status: "ok", error: null };
-      try {
-        const c = await getChannelById(id, { retryDelaysMs: [] });
-        return { ...base, name: c.name, members: c.num_members ?? null, status: c.is_archived ? "error" : "ok", error: c.is_archived ? "Archived" : null };
-      } catch (err) {
-        return { ...base, members: null, status: "error", error: describeSlackError(err) };
-      }
-    }),
-  );
+/** Admin "Cohort setup": the cohort channel, whether the bot can see it, and its live member count. */
+export async function channelOverview(): Promise<ChannelOverview> {
+  const id = process.env.SLACK_COHORT_CHANNEL_ID?.trim() || null;
+  const base = { label: `Cohort ${cohortNumber(COHORT.id)} (private)`, name: id ?? "–", channelId: id, url: id ? slackChannelUrl(id) : null };
+  if (!id) return { ...base, members: null, status: "not_configured", error: null };
+  if (!slackConfigured()) return { ...base, members: null, status: "ok", error: null };
+  try {
+    const c = await getChannelById(id, { retryDelaysMs: [] });
+    return { ...base, name: c.name, members: c.num_members ?? null, status: c.is_archived ? "error" : c.is_member === false ? "error" : "ok", error: c.is_archived ? "Archived" : c.is_member === false ? "The bot isn't in this channel. Run /invite @<bot> in it." : null };
+  } catch (err) {
+    return { ...base, members: null, status: "error", error: describeSlackError(err) };
+  }
 }
 
 // ---------- Members ----------

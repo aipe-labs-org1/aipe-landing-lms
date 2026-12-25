@@ -30,12 +30,12 @@ const DONE_TEXT: Record<string, string> = {
   reject: "Rejected. Email sent.",
   resend: "Payment email sent again.",
   resend_email: "Email sent again.",
-  slack_retry: "In both Slack channels now.",
+  slack_retry: "In the cohort Slack channel now.",
   revoke: "Access revoked: LMS login removed, seat freed, removed from the cohort Slack channel. Refund the payment in Razorpay.",
 };
 
 const SLACK_TEXT: Record<InviteStatus | "none", string> = {
-  joined: "Slack: in both channels",
+  joined: "Slack: in the cohort channel",
   pending: "Slack: not in the workspace yet (invite link sent)",
   invited: "Slack: workspace invite sent, not accepted yet",
   failed: "Slack: failed",
@@ -54,7 +54,7 @@ export default async function ApplicationsPage({
 }: { searchParams: Promise<{ status?: string; error?: string; done?: string; note?: string }> }) {
   const { status = "todo", error, done, note } = await searchParams;
   await expireStale();
-  const [rawApps, seats, channels] = await Promise.all([listApplications(), seatCounts(), channelOverview()]);
+  const [rawApps, seats, channel] = await Promise.all([listApplications(), seatCounts(), channelOverview()]);
   const apps = rawApps.map((a) => ({ ...a, mail: emailStatus(a.events) }));
   const slackOn = slackConfigured();
   const notInSlack = apps.filter((a) => a.status === "paid" && a.slack_invite_status !== "joined").length;
@@ -95,30 +95,27 @@ export default async function ApplicationsPage({
           {slackOn && (
             <span className="row" style={{ gap: 8 }}>
               <span className="small" style={{ color: notInSlack ? "var(--amber)" : undefined }}>{notInSlack} paid not in Slack</span>
-              <button className="btn sm ghost" name="action" value="setup">Create / repair channels</button>
               <button className="btn sm ghost" name="action" value="sync" disabled={!notInSlack}>Sync Slack</button>
             </span>
           )}
         </div>
         {!slackOn && (
           <p className="small muted" style={{ margin: "0 0 8px" }}>
-            Off: set SLACK_BOT_TOKEN to add paid members to the channels automatically. Until then the welcome email only carries SLACK_INVITE_URL.
+            Off: set SLACK_BOT_TOKEN to add paid members to the cohort channel automatically. Until then the welcome email only carries SLACK_INVITE_URL.
           </p>
         )}
         <div className="table-scroll">
           <table className="data">
             <thead><tr><th>Cohort</th><th>Channel</th><th>Status</th><th>Members</th></tr></thead>
             <tbody>
-              {channels.map((c) => (
-                <tr key={c.kind}>
-                  <td>{c.label}</td>
-                  <td>{c.url ? <a href={c.url} target="_blank" rel="noopener">#{c.name}</a> : `#${c.name}`}</td>
-                  <td className="small" style={{ color: c.status === "ok" ? "var(--green)" : "var(--amber)" }}>
-                    {c.status === "ok" ? "Created" : c.status === "not_created" ? "Not created yet (created on the first payment, or click Create)" : c.error}
-                  </td>
-                  <td>{c.members ?? "–"}</td>
-                </tr>
-              ))}
+              <tr>
+                <td>{channel.label}</td>
+                <td>{channel.url ? <a href={channel.url} target="_blank" rel="noopener">#{channel.name}</a> : "–"}</td>
+                <td className="small" style={{ color: channel.status === "ok" ? "var(--green)" : "var(--amber)" }}>
+                  {channel.status === "ok" ? "Connected" : channel.status === "not_configured" ? "Not set: create the private channel with the Slack workflow, then set SLACK_COHORT_CHANNEL_ID" : channel.error}
+                </td>
+                <td>{channel.members ?? "–"}</td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -166,9 +163,9 @@ export default async function ApplicationsPage({
                       {(a.status === "paid" || a.status === "refunded") && (slackOn || a.slack_invite_status) && (
                         <div className="small slack-state">
                           <div style={{ color: a.slack_invite_status === "joined" ? "var(--green)" : "var(--amber)" }}>{SLACK_TEXT[a.slack_invite_status ?? "none"]}</div>
-                          {(a.slack_community_status || a.slack_cohort_status) && (
+                          {a.slack_cohort_status && (
                             <div className="dim">
-                              community {a.slack_community_status ? CHANNEL_TEXT[a.slack_community_status] : "–"} · cohort {a.slack_cohort_status ? CHANNEL_TEXT[a.slack_cohort_status] : "–"}
+                              cohort channel {CHANNEL_TEXT[a.slack_cohort_status]}
                             </div>
                           )}
                           {a.slack_user_id && <div className="dim">user {a.slack_user_id}</div>}
@@ -208,9 +205,6 @@ export default async function ApplicationsPage({
                         )}
                         {a.status === "paid" && slackOn && a.slack_invite_status !== "joined" && (
                           <button className="btn sm ghost" name="action" value="slack_retry:invite">Retry Slack invite</button>
-                        )}
-                        {a.status === "paid" && slackOn && a.slack_user_id && !channelOk(a.slack_community_status) && (
-                          <button className="btn sm ghost" name="action" value="slack_retry:community">Retry community channel</button>
                         )}
                         {a.status === "paid" && slackOn && a.slack_user_id && !channelOk(a.slack_cohort_status) && (
                           <button className="btn sm ghost" name="action" value="slack_retry:cohort">Retry cohort channel</button>
