@@ -1,34 +1,21 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 // Slack Web API service for member onboarding (#31). Plain fetch, no SDK and no database, so every
-// function can be unit tested with a mocked fetch. Everything here is safe to call twice: channels are
-// looked up before they're created, and "already in channel" / "not in channel" count as success.
+// function can be unit tested with a mocked fetch. Everything here is safe to call twice: "already in
+// channel" / "not in channel" count as success. The app never creates or edits channels: the private
+// cohort channel is made by the team's Slack workflow, and the general and Q&A channels auto-join in Slack.
 //
 // Bot token scopes (Slack app → OAuth & Permissions):
-//   channels:read, channels:manage, channels:join, channels:write.invites, channels:write.topic,
-//   chat:write, pins:write, users:read, users:read.email
-//   (+ groups:read, groups:write, groups:write.invites if SLACK_COMMUNITY_CHANNEL_ID is a private channel)
+//   channels:read, channels:write.invites, users:read, users:read.email
+//   (+ groups:read, groups:write.invites for the private cohort channel; the bot must be a member of it)
 // Event subscription (members who join the workspace after paying): team_join.
 // Optional, Enterprise Grid only: SLACK_ADMIN_TOKEN (user token, admin.users:write) for admin.users.invite.
-
-export const COMMUNITY_CHANNEL_DEFAULT = "aipelabs-community";
-
-/** 1 → "aipelabs-cohort-01", "cohort-12" → "aipelabs-cohort-12". */
-export function cohortChannelName(cohort: number | string): string {
-  const n = typeof cohort === "number" ? cohort : Number(/(\d+)$/.exec(cohort)?.[1]);
-  if (!Number.isInteger(n) || n < 1) throw new Error(`Cohort "${cohort}" has no number`);
-  return `aipelabs-cohort-${String(n).padStart(2, "0")}`;
-}
 
 /** "cohort-3" → 3. */
 export function cohortNumber(cohortId: string): number {
   const n = Number(/(\d+)$/.exec(cohortId)?.[1]);
   if (!Number.isInteger(n) || n < 1) throw new Error(`Cohort id "${cohortId}" has no number`);
   return n;
-}
-
-export function communityChannelName(): string {
-  return (process.env.SLACK_COMMUNITY_CHANNEL || COMMUNITY_CHANNEL_DEFAULT).replace(/^#/, "");
 }
 
 export class SlackError extends Error {
@@ -49,8 +36,8 @@ const HINTS: Record<string, string> = {
   token_revoked: "The Slack token was revoked. Reinstall the Slack app and update the token in Vercel.",
   account_inactive: "The Slack app's token is inactive. Reinstall the app and update the token in Vercel.",
   missing_scope: "The Slack app is missing a permission. Add it under OAuth & Permissions, reinstall the app, and retry.",
-  channel_not_found: "The bot can't see that channel. For a private channel, run /invite @<bot> in it; otherwise use Create / repair channels.",
-  not_in_channel: "The bot isn't in that channel. Use Create / repair channels, or /invite the bot in Slack.",
+  channel_not_found: "The bot can't see that channel. Check SLACK_COHORT_CHANNEL_ID, and for a private channel run /invite @<bot> in it.",
+  not_in_channel: "The bot isn't in that channel. Run /invite @<bot> in it in Slack.",
   is_archived: "The channel is archived. Unarchive it in Slack, then retry.",
   ratelimited: "Slack rate limit: still limited after several retries. Retry in a minute.",
   network_error: "Couldn't reach Slack. Retry in a minute.",
@@ -134,90 +121,10 @@ export async function slackApi<T = Record<string, unknown>>(method: string, body
 
 export type Channel = { id: string; name: string; is_member?: boolean; is_archived?: boolean; is_private?: boolean; num_members?: number };
 
-/** Public channel by name, or null. */
-export async function getChannelByName(name: string, opts: SlackOpts = {}): Promise<Channel | null> {
-  let cursor = "";
-  for (let page = 0; page < 50; page++) {
-    const r = await slackApi<{ channels: Channel[]; response_metadata?: { next_cursor?: string } }>(
-      "conversations.list",
-      { types: "public_channel", exclude_archived: true, limit: 1000, ...(cursor ? { cursor } : {}) },
-      opts,
-    );
-    const hit = r.channels.find((c) => c.name === name);
-    if (hit) return hit;
-    cursor = r.response_metadata?.next_cursor ?? "";
-    if (!cursor) return null;
-  }
-  return null;
-}
-
 /** Channel by id, with its member count. */
 export async function getChannelById(id: string, opts: SlackOpts = {}): Promise<Channel> {
   const r = await slackApi<{ channel: Channel }>("conversations.info", { channel: id, include_num_members: true }, opts);
   return r.channel;
-}
-
-export type ChannelSetup = { topic?: string; welcome?: string };
-export type EnsuredChannel = { id: string; name: string; created: boolean };
-
-/**
- * Finds the public channel by name, or creates it. The bot joins it if it isn't a member yet (it must
- * be a member to add people). A new channel gets the topic, and the welcome message is posted and pinned.
- */
-export async function ensureChannel(name: string, setup: ChannelSetup = {}, opts: SlackOpts = {}): Promise<EnsuredChannel> {
-  const existing = await getChannelByName(name, opts);
-  if (existing) {
-    if (existing.is_member === false) await slackApi("conversations.join", { channel: existing.id }, opts);
-    return { id: existing.id, name, created: false };
-  }
-  let id: string;
-  try {
-    const r = await slackApi<{ channel: Channel }>("conversations.create", { name, is_private: false }, opts);
-    id = r.channel.id;
-  } catch (err) {
-    // Lost a race with another request, or the list missed it: look it up again instead of failing.
-    if (err instanceof SlackError && err.code === "name_taken") {
-      const again = await getChannelByName(name, opts);
-      if (again) {
-        if (again.is_member === false) await slackApi("conversations.join", { channel: again.id }, opts);
-        return { id: again.id, name, created: false };
-      }
-    }
-    throw err;
-  }
-  if (setup.topic) await slackApi("conversations.setTopic", { channel: id, topic: setup.topic.slice(0, 250) }, opts);
-  if (setup.welcome) {
-    const msg = await slackApi<{ ts: string }>("chat.postMessage", { channel: id, text: setup.welcome }, opts);
-    await slackApi("pins.add", { channel: id, timestamp: msg.ts }, opts).catch(() => {}); // pin is nice-to-have
-  }
-  return { id, name, created: true };
-}
-
-/** Creates (or finds) #aipelabs-cohort-NN. Idempotent. */
-export function createCohortChannel(cohort: number | string, setup: ChannelSetup = {}, opts: SlackOpts = {}): Promise<EnsuredChannel> {
-  return ensureChannel(cohortChannelName(cohort), setup, opts);
-}
-
-/**
- * The community channel. With SLACK_COMMUNITY_CHANNEL_ID set, uses that existing channel (the bot joins
- * it if public; a private one needs /invite @bot) and never changes its topic. Otherwise finds or
- * creates #aipelabs-community by name.
- */
-export async function createCommunityChannel(
-  setup: ChannelSetup = {},
-  opts: SlackOpts = {},
-  channelId = process.env.SLACK_COMMUNITY_CHANNEL_ID,
-): Promise<EnsuredChannel> {
-  if (channelId) {
-    const c = await getChannelById(channelId, opts);
-    if (c.is_archived) throw new SlackError("conversations.info", "is_archived");
-    if (c.is_member === false) {
-      if (c.is_private) throw new SlackError("conversations.invite", "not_in_channel");
-      await slackApi("conversations.join", { channel: c.id }, opts);
-    }
-    return { id: c.id, name: c.name, created: false };
-  }
-  return ensureChannel(communityChannelName(), setup, opts);
 }
 
 // ---------- Members ----------

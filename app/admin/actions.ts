@@ -4,13 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { acceptApplication, rejectApplication, resendFailedEmail, resendPaymentEmail, retrySlack, revokeMember } from "@/lib/applications";
 import { setEvidenceReview } from "@/lib/path";
-import { setupSlackChannels, syncSlackMembers } from "@/lib/slack-onboarding";
+import { syncSlackMembers } from "@/lib/slack-onboarding";
 import { describeSlackError, slackConfigured } from "@/lib/slack";
 import { requireAdmin } from "@/lib/auth";
 import { isEmailKind } from "@/lib/email-status";
 import type { SlackStep } from "@/lib/slack-flow";
 
-const isSlackStep = (s: string): s is SlackStep => s === "invite" || s === "community" || s === "cohort";
+const isSlackStep = (s: string): s is SlackStep => s === "invite" || s === "cohort";
 
 export async function decide(form: FormData): Promise<void> {
   const actor = await requireAdmin();
@@ -35,19 +35,16 @@ export async function decide(form: FormData): Promise<void> {
   redirect(`/admin/applications?${params}`);
 }
 
-/** Admin Slack panel: create/find the channels, or retry every paid member not yet in them (#31). */
+/** Admin Slack panel: retry every paid member not yet in the cohort channel (#31). */
 export async function slackAdmin(form: FormData): Promise<void> {
   const actor = await requireAdmin();
   const action = String(form.get("action") ?? "");
   const params = new URLSearchParams({ status: String(form.get("tab") ?? "paid") });
   try {
     if (!slackConfigured()) throw new Error("SLACK_BOT_TOKEN is not set.");
-    if (action === "setup") {
-      const r = await setupSlackChannels();
-      params.set("note", r.created.length ? `Created ${r.created.map((n) => "#" + n).join(", ")}.` : "Slack channels exist and the bot is in both.");
-    } else if (action === "sync") {
+    if (action === "sync") {
       const r = await syncSlackMembers(actor);
-      params.set("note", `Slack sync: ${r.joined} in both channels, ${r.pending + r.invited} not in the workspace yet, ${r.failed} failed.`);
+      params.set("note", `Slack sync: ${r.joined} in the cohort channel, ${r.pending + r.invited} not in the workspace yet, ${r.failed} failed.`);
     } else throw new Error("Unknown action.");
   } catch (err) {
     params.set("error", describeSlackError(err));

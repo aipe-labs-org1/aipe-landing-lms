@@ -12,17 +12,18 @@ import {
 // it to Postgres. Never throws: a Slack problem is saved on the member, logged, and returned.
 
 /** pending: not in the workspace yet, has the invite link. invited: API workspace invite sent.
- *  joined: in the workspace and in both channels. failed: see slack_error. */
+ *  joined: in the workspace and in the cohort channel. failed: see slack_error. */
 export type InviteStatus = "pending" | "invited" | "joined" | "failed";
 export type ChannelStatus = "added" | "already" | "failed" | "removed";
-export type SlackStep = "invite" | "community" | "cohort";
+export type SlackStep = "invite" | "cohort";
 
 export type SlackMember = {
   id: string;
   email: string;
   slack_user_id: string | null;
   slack_invite_status: InviteStatus | null;
-  slack_community_status: ChannelStatus | null;
+  /** Legacy column (migration 007): the app no longer adds anyone to a community channel. */
+  slack_community_status?: ChannelStatus | null;
   slack_cohort_status: ChannelStatus | null;
 };
 
@@ -36,8 +37,8 @@ export type SlackPatch = {
 
 export type FlowDeps = {
   slack?: SlackOpts;
-  /** Community and cohort channel ids; creates the channels if they don't exist yet. */
-  channels: () => Promise<{ community: string; cohort: string }>;
+  /** The private cohort channel id (SLACK_COHORT_CHANNEL_ID). Throws a readable error if it isn't set. */
+  channels: () => Promise<{ cohort: string }>;
   /** Saves Slack fields on the member and stamps the attempt time. */
   save: (patch: SlackPatch) => Promise<void>;
   log: (action: string, detail: Record<string, unknown>) => Promise<void>;
@@ -68,8 +69,8 @@ function quiet(deps: FlowDeps) {
  * 1. Look the email up in the workspace.
  * 2. Not there: API invite on Enterprise Grid, else rely on the invite link (status pending). The
  *    team_join event runs this again once they join.
- * 3. There: add to the community channel and the cohort channel, each on its own, so one failing
- *    doesn't stop the other. Joined only when both are done.
+ * 3. There: add to the private cohort channel. Joined only when that is done. The general and Q&A
+ *    channels are public and auto-join in Slack, so the app never touches them.
  */
 export async function runSlackOnboarding(
   m: SlackMember,
@@ -77,7 +78,7 @@ export async function runSlackOnboarding(
   opts: { steps?: SlackStep[]; knownUserId?: string } = {},
 ): Promise<FlowResult> {
   const { save, log } = quiet(deps);
-  const steps = new Set<SlackStep>(opts.steps ?? ["invite", "community", "cohort"]);
+  const steps = new Set<SlackStep>(opts.steps ?? ["invite", "cohort"]);
   await log("onboard_slack", { steps: [...steps], previous: m.slack_invite_status });
 
   const fail = async (error: string, step: string): Promise<FlowResult> => {
@@ -94,7 +95,7 @@ export async function runSlackOnboarding(
       // Not in the workspace yet.
       if (deps.admin && m.slack_invite_status !== "invited") {
         const ch = await deps.channels();
-        const r = await adminInviteToWorkspace(m.email, [ch.community, ch.cohort], deps.admin, deps.slack);
+        const r = await adminInviteToWorkspace(m.email, [ch.cohort], deps.admin, deps.slack);
         if (r !== "unsupported") {
           await save({ slack_invite_status: "invited", slack_error: null });
           await log("slack_invited", { via: "admin.users.invite", result: r });
@@ -116,37 +117,31 @@ export async function runSlackOnboarding(
 
     await save({ slack_user_id: userId });
     const ch = await deps.channels();
-    const status: { community: ChannelStatus | null; cohort: ChannelStatus | null } = {
-      community: m.slack_community_status,
-      cohort: m.slack_cohort_status === "removed" ? null : m.slack_cohort_status,
-    };
-    const errors: string[] = [];
-    for (const which of ["community", "cohort"] as const) {
-      // "invite" (the default retry) also re-checks both channels; a channel step retries just that one.
-      if (!steps.has(which) && !(steps.has("invite") && !done(status[which]))) continue;
+    let cohort: ChannelStatus | null = m.slack_cohort_status === "removed" ? null : m.slack_cohort_status;
+    let error: string | null = null;
+    // Any retry ("invite" or "cohort") re-checks the channel unless it's already done.
+    if (steps.has("cohort") || !done(cohort)) {
       try {
-        status[which] = await addUserToChannel(userId, ch[which], deps.slack);
-        await log("slack_channel_added", { channel: which, channel_id: ch[which], user_id: userId, result: status[which] });
+        cohort = await addUserToChannel(userId, ch.cohort, deps.slack);
+        await log("slack_channel_added", { channel: "cohort", channel_id: ch.cohort, user_id: userId, result: cohort });
       } catch (err) {
-        status[which] = "failed";
-        const error = `${which === "community" ? "Community" : "Cohort"} channel: ${describeSlackError(err)}`;
-        errors.push(error);
-        await log("slack_failed", { step: which, user_id: userId, error });
+        cohort = "failed";
+        error = `Cohort channel: ${describeSlackError(err)}`;
+        await log("slack_failed", { step: "cohort", user_id: userId, error });
       }
     }
 
-    const joined = done(status.community) && done(status.cohort);
+    const joined = done(cohort);
     await save({
       slack_invite_status: joined ? "joined" : "failed",
-      ...(status.community ? { slack_community_status: status.community } : {}),
-      ...(status.cohort ? { slack_cohort_status: status.cohort } : {}),
-      slack_error: errors.length ? errors.join(" ") : null,
+      ...(cohort ? { slack_cohort_status: cohort } : {}),
+      slack_error: error,
     });
     if (joined) {
-      await log("slack_added", { user_id: userId, community: status.community, cohort: status.cohort });
+      await log("slack_added", { user_id: userId, cohort });
       return { ok: true, status: "joined" };
     }
-    return { ok: false, status: "failed", error: errors.join(" ") || "Not in both channels yet." };
+    return { ok: false, status: "failed", error: error ?? "Not in the cohort channel yet." };
   } catch (err) {
     return await fail(describeSlackError(err), "lookup");
   }
@@ -154,7 +149,7 @@ export async function runSlackOnboarding(
 
 /**
  * Refund or revoke: removes the member from the cohort channel only. They stay in the workspace and
- * in the community channel (alumni). Safe to repeat: "not in channel" counts as removed.
+ * in the public channels (alumni). Safe to repeat: "not in channel" counts as removed.
  */
 export async function runSlackOffboarding(m: SlackMember, deps: FlowDeps): Promise<FlowResult | { ok: true; status: "removed" | "not_in_slack" }> {
   const { save, log } = quiet(deps);
@@ -167,7 +162,7 @@ export async function runSlackOffboarding(m: SlackMember, deps: FlowDeps): Promi
     const ch = await deps.channels();
     const result = await removeUserFromChannel(userId, ch.cohort, deps.slack);
     await save({ slack_user_id: userId, slack_cohort_status: "removed", slack_error: null });
-    await log("slack_removed", { user_id: userId, cohort: result, community: "kept" });
+    await log("slack_removed", { user_id: userId, cohort: result, public_channels: "kept" });
     return { ok: true, status: "removed" };
   } catch (err) {
     const error = `Removing from the cohort channel: ${describeSlackError(err)}`;
