@@ -81,7 +81,7 @@ Tokens live only in server env vars: they are sent in the `Authorization` header
 
 ## Test end to end on production
 
-Without a payment: `node --env-file=.env.production.local scripts/seed-test-member.mjs aipedemo1@aipelabs.com --application` adds the test member with a paid application row (it takes one seat). Make sure that email exists in the Slack workspace, then in `/admin/applications` use **Retry Slack invite** on that row. Expect: in the private cohort channel, and *Slack: in the cohort channel* in admin. **Revoke** takes them out again.
+Without a payment: `node --env-file=.env.production.local scripts/seed-test-member.mjs aipedemo1@aipelabs.com --application` adds the test member with a paid application row (a test row that doesn't count toward the 20 seats, so the demo member is an extra user). Make sure that email exists in the Slack workspace, then in `/admin/applications` use **Retry Slack invite** on that row. Expect: in the private cohort channel, and *Slack: in the cohort channel* in admin. **Revoke** takes them out again.
 
 With a payment, as below.
 
