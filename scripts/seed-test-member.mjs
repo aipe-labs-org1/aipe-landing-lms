@@ -1,7 +1,7 @@
 // Creates (or repairs) a paid, onboarded test member: full member access, no application or payment step.
 // Idempotent. Takes no seat (no application row) unless --application is passed.
 // --application also adds a paid application row, which is what the Slack onboarding and the admin
-// "Sync Slack" / "Retry Slack invite" buttons work on (it does take one of the cohort's seats).
+// "Sync Slack" / "Retry Slack invite" buttons work on (a test row: it does not count toward the cohort's seats, so the demo member is an extra user).
 // Local:      node --env-file=.env.local scripts/seed-test-member.mjs [email] [--application]
 // Production: only when the user asks: node --env-file=.env.production.local scripts/seed-test-member.mjs [email] [--application]
 import postgres from "postgres";
