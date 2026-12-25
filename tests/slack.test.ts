@@ -335,3 +335,13 @@ test("admin authorization: only ADMIN_EMAILS, and every admin action checks it f
   assert.ok(actions.length >= 2);
   for (const [, name, firstLine] of actions) assert.match(firstLine, /await requireAdmin\(\)/, `${name} must call requireAdmin first`);
 });
+
+// ---------- Test member ----------
+
+test("the seeded demo member's application is excluded from seat counts (extra user, not one of the 20)", () => {
+  const seed = readFileSync(new URL("../scripts/seed-test-member.mjs", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../lib/applications.ts", import.meta.url), "utf8");
+  const marker = /TEST_MEMBER_MARKER = "([^"]+)"/.exec(app)?.[1];
+  assert.ok(marker && seed.includes(`'${marker}'`), "seed script writes the marker seatCounts excludes");
+  assert.match(app.slice(app.indexOf("export async function seatCounts")), /decided_by, ''\) <> \$\{TEST_MEMBER_MARKER\}/);
+});

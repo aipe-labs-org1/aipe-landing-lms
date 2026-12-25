@@ -87,11 +87,14 @@ export async function expireStale(): Promise<number> {
 
 export type Seats = { paid: number; accepted: number; taken: number; cap: number; left: number };
 
+/** `decided_by` on the paid application row that scripts/seed-test-member.mjs creates. Test members are extra: they never take one of the real seats. */
+export const TEST_MEMBER_MARKER = "seed-test-member";
+
 export async function seatCounts(tx: Tx = db()): Promise<Seats> {
   const [r] = await tx`
     select count(*) filter (where status = 'paid')::int as paid,
            count(*) filter (where status = 'accepted' and pay_deadline > now())::int as accepted
-    from cohort.applications where cohort = ${COHORT.id}`;
+    from cohort.applications where cohort = ${COHORT.id} and coalesce(decided_by, '') <> ${TEST_MEMBER_MARKER}`;
   const taken = r.paid + r.accepted;
   return { paid: r.paid, accepted: r.accepted, taken, cap: COHORT.seatCap, left: Math.max(0, COHORT.seatCap - taken) };
 }
