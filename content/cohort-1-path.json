@@ -11,7 +11,10 @@
       "outcome": "Choose Claude Code or Codex, run the app locally, and record the starting point.",
       "intro": "The cohort stack is Vercel + Supabase. Bring your own project if it fits the scope, or use the approved starter (the team shares the link in #announcements).",
       "lessons": {
-        "any": [],
+        "any": [
+          "scaling-your-app/day-01",
+          "marketing-your-app/day-01"
+        ],
         "claude": [
           "claude-code/1-foundations-the-agentic-loop-and-cli-basics"
         ],
@@ -40,6 +43,13 @@
             "kind": "github",
             "required": true,
             "help": "The GitHub repo you will build in."
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
@@ -73,7 +83,9 @@
       "intro": "Small and specific beats big and vague. Pick the one journey a first user could finish in a few minutes.",
       "lessons": {
         "any": [
-          "marketing/1-markets-customers-and-pain"
+          "marketing/1-markets-customers-and-pain",
+          "scaling-your-app/day-02",
+          "marketing-your-app/day-02"
         ],
         "claude": [],
         "codex": []
@@ -99,6 +111,13 @@
             "kind": "github",
             "required": true,
             "help": "The issues list, or the first issue."
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
@@ -124,7 +143,10 @@
       "outcome": "Set up repository instructions and use the chosen agent to implement the first issue on a branch.",
       "intro": "Claude Code reads CLAUDE.md; Codex reads AGENTS.md. Same idea, same outcome.",
       "lessons": {
-        "any": [],
+        "any": [
+          "scaling-your-app/day-03",
+          "marketing-your-app/day-03"
+        ],
         "claude": [
           "claude-code/2-context-engineering-memory-claude-md-and-the-context-window"
         ],
@@ -151,6 +173,13 @@
             "label": "What the agent did, and what you changed",
             "kind": "text",
             "required": true
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
@@ -185,7 +214,9 @@
       "intro": "One test that proves the journey works beats ten that prove nothing.",
       "lessons": {
         "any": [
-          "scalable-engineering/4-testing-strategy-and-test-pyramid"
+          "scalable-engineering/4-testing-strategy-and-test-pyramid",
+          "scaling-your-app/day-04",
+          "marketing-your-app/day-04"
         ],
         "claude": [],
         "codex": [
@@ -211,6 +242,13 @@
             "label": "What does the test check?",
             "kind": "text",
             "required": true
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
@@ -245,7 +283,9 @@
       "intro": "Check only what applies to your app. A short, honest record of what you checked is the deliverable.",
       "lessons": {
         "any": [
-          "scalable-engineering/5-secrets-configuration-and-least-privilege"
+          "scalable-engineering/5-secrets-configuration-and-least-privilege",
+          "scaling-your-app/day-05",
+          "marketing-your-app/day-05"
         ],
         "claude": [],
         "codex": [
@@ -272,6 +312,13 @@
             "label": "Link to the fix (if you made one)",
             "kind": "github",
             "required": false
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
@@ -317,7 +364,9 @@
       "intro": "A preview URL is how the team and your first users will see the work.",
       "lessons": {
         "any": [
-          "scalable-engineering/5-ci-cd-and-software-supply-chain"
+          "scalable-engineering/5-ci-cd-and-software-supply-chain",
+          "scaling-your-app/day-06",
+          "marketing-your-app/day-06"
         ],
         "claude": [
           "claude-code/6-parallel-development-and-agentic-validation-worktrees-chrome"
@@ -352,6 +401,13 @@
             "kind": "text",
             "required": true,
             "help": "What you clicked through and what you saw."
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
@@ -386,7 +442,10 @@
       "outcome": "Demo the preview in the build clinic and record what stays in scope for Day 14.",
       "intro": "Three minutes: show the preview, take feedback, then decide what you will cut.",
       "lessons": {
-        "any": [],
+        "any": [
+          "scaling-your-app/day-07",
+          "marketing-your-app/day-07"
+        ],
         "claude": [],
         "codex": []
       },
@@ -414,6 +473,13 @@
             "label": "What you are cutting",
             "kind": "text",
             "required": false
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
@@ -443,7 +509,9 @@
       "lessons": {
         "any": [
           "scalable-engineering/12-safe-deployments-and-rollbacks",
-          "scalable-engineering/12-zero-downtime-data-migrations"
+          "scalable-engineering/12-zero-downtime-data-migrations",
+          "scaling-your-app/day-08",
+          "marketing-your-app/day-08"
         ],
         "claude": [],
         "codex": [
@@ -469,6 +537,13 @@
             "label": "Link to config or migrations (if any)",
             "kind": "github",
             "required": false
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
@@ -512,7 +587,10 @@
       "outcome": "Deploy the pilot. Verify the domain or hosted URL and transactional email where required.",
       "intro": "Aim for a plain deploy on Vercel + Supabase. Custom domains are optional.",
       "lessons": {
-        "any": [],
+        "any": [
+          "scaling-your-app/day-09",
+          "marketing-your-app/day-09"
+        ],
         "claude": [],
         "codex": []
       },
@@ -536,6 +614,13 @@
             "kind": "text",
             "required": true,
             "help": "URL or domain, email if used, and the journey run."
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
@@ -570,7 +655,9 @@
       "intro": "Payments are optional. If you take them, use sandbox mode only. A pilot does not depend on live payments.",
       "lessons": {
         "any": [
-          "scalable-engineering/7-incident-debugging-and-game-day"
+          "scalable-engineering/7-incident-debugging-and-game-day",
+          "scaling-your-app/day-10",
+          "marketing-your-app/day-10"
         ],
         "claude": [],
         "codex": []
@@ -589,6 +676,13 @@
             "kind": "text",
             "required": true,
             "help": "Failure cases you tried and what happened."
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
@@ -633,7 +727,9 @@
       "intro": "You are not building a dashboard. One alert that really fires, and two numbers you can compare later.",
       "lessons": {
         "any": [
-          "scalable-engineering/7-logs-metrics-traces-and-slos"
+          "scalable-engineering/7-logs-metrics-traces-and-slos",
+          "scaling-your-app/day-11",
+          "marketing-your-app/day-11"
         ],
         "claude": [],
         "codex": []
@@ -657,6 +753,13 @@
             "label": "Performance and cost baseline",
             "kind": "text",
             "required": true
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
@@ -695,7 +798,9 @@
       "intro": "One page, one call to action, one number you can watch.",
       "lessons": {
         "any": [
-          "marketing/3-landing-pages-and-conversion-turning-attention-into-action"
+          "marketing/3-landing-pages-and-conversion-turning-attention-into-action",
+          "scaling-your-app/day-12",
+          "marketing-your-app/day-12"
         ],
         "claude": [],
         "codex": []
@@ -719,6 +824,13 @@
             "label": "How you measure interest",
             "kind": "text",
             "required": true
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
@@ -744,7 +856,9 @@
       "intro": "One channel, one message, one audience. Then write down what came back.",
       "lessons": {
         "any": [
-          "marketing/6-channel-strategy-where-demand-should-be-captured-or-created"
+          "marketing/6-channel-strategy-where-demand-should-be-captured-or-created",
+          "scaling-your-app/day-13",
+          "marketing-your-app/day-13"
         ],
         "claude": [],
         "codex": []
@@ -773,6 +887,13 @@
             "label": "Link to the post or message",
             "kind": "url",
             "required": false
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
@@ -798,7 +919,10 @@
       "outcome": "Submit the live URL, PR, release evidence, and first-user experiment. Demo the pilot.",
       "intro": "This is your Day 14 submission. The team reviews it before demo day.",
       "lessons": {
-        "any": [],
+        "any": [
+          "scaling-your-app/day-14",
+          "marketing-your-app/day-14"
+        ],
         "claude": [],
         "codex": []
       },
@@ -841,6 +965,13 @@
             "label": "First-user experiment and the first action you took",
             "kind": "text",
             "required": true
+          },
+          {
+            "key": "pilot_update",
+            "label": "Shared GitHub update or redacted results",
+            "kind": "text",
+            "required": false,
+            "help": "Include the technical check, customer evidence, next decision and any blocker. Keep private details out."
           }
         ]
       },
