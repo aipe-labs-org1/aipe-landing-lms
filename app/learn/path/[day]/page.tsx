@@ -43,6 +43,10 @@ export default async function PathDayPage({ params }: Props) {
         <div className="callout-title">Today&apos;s outcome</div>
         <p>{d.outcome}</p>
       </aside>
+      {pilot && <aside className="notice">
+        <a href="/learn/assets/scaling-your-app/AIPE-Labs-Product-Launch-Workbook.xlsx" download>Download the Product Launch Workbook (.xlsx)</a>
+        <p>Save once. Use your existing copy for both tracks. Open S{String(n).padStart(2,"0")} and M{String(n).padStart(2,"0")} from the dashboard. Submit only redacted evidence.</p>
+      </aside>}
       {d.intro && <p className="muted" style={{ marginBottom: 20 }}>{d.intro}</p>}
       {draftPreview && <div className="notice warn" style={{ marginBottom: 16 }}>Team preview: lessons marked Draft are hidden from members until they&apos;re marked ready.</div>}
       {v.complete && <p className="quiz-score pass">Day {n} complete. {v.evidence === "reviewed" ? "The team has reviewed it." : "The team will review your evidence."}</p>}

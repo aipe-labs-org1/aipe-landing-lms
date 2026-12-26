@@ -17,9 +17,17 @@ test("both routes resolve the two short tracks without duplicate legacy assignme
       const lesson = await getLesson(track,meta.slug,{drafts:true});
       assert.ok(lesson?.quiz.length && lesson.checklist.length);
       assert.ok(!lesson.steps.includes("github"));
-      const file = meta.slug+".csv";
-      assert.ok(assets.has(file));
-      assert.equal(visible.has(file),meta.status==="ready");
+      const file = "AIPE-Labs-Product-Launch-Workbook.xlsx";
+      assert.ok(!assets.has(meta.slug+".csv"));
+      assert.ok(!visible.has(meta.slug+".csv"));
+      assert.ok(lesson.practical?.includes("/learn/assets/scaling-your-app/AIPE-Labs-Product-Launch-Workbook.xlsx"));
+      const prefix = track.startsWith("scaling") ? "S" : "M";
+      assert.ok(lesson.practical?.includes(prefix + String(meta.day).padStart(2,"0") + "_"));
+      if (track==="scaling-your-app" && meta.day===1) {
+        assert.ok(assets.has(file));
+        assert.equal(visible.has(file),meta.status==="ready");
+        assert.equal(readFileSync("content/"+track+"/assets/"+file).subarray(0,2).toString(),"PK");
+      }
       team.set(meta.id,{id:meta.id,title:meta.title,steps:meta.steps});
     }
   }

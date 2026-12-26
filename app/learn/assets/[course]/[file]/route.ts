@@ -8,6 +8,7 @@ import { getCourse } from "@/lib/content";
 // Lesson downloads (#39). Same gate as /learn. Only files listed in a lesson's `assets` are served,
 // so a crafted name or course can't reach anything else.
 const TYPES: Record<string, string> = {
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   ".csv": "text/csv; charset=utf-8",
   ".pdf": "application/pdf",
   ".md": "text/markdown; charset=utf-8",
