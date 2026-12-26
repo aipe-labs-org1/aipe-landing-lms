@@ -1,0 +1,52 @@
+---
+title: "Prove the core behaviour"
+day: 4
+type: "text"
+duration: "15–20 min"
+category: "build"
+stack: "any"
+status: "draft"
+summary: "A useful test observes the outcome your user cares about. A successful HTTP response alone can hide a missing result."
+objectives: ["Prove the core behaviour","Produce a behaviour test record"]
+quiz: [{"q":"Which is stronger evidence for “Prove the core behaviour”?","options":["asserting the promised outcome","checking only that the page opens"],"answer":0,"explain":"A useful test observes the outcome your user cares about. A successful HTTP response alone can hide a missing result. A committed test fails on the wrong result and passes on the correct one."}]
+passScore: 1
+checklist: ["Write a concrete starting state, action and expected outcome for the main journey.","Add one automated test using the existing runner and synthetic data. Assert the visible result or persisted state.","Temporarily change only the expected value locally. Confirm failure, restore it and show a passing run.","A committed test fails on the wrong result and passes on the correct one"]
+github: false
+assets: [{"title":"Behaviour test record","file":"day-04.csv","kind":"template"}]
+---
+
+## Why this matters
+
+A useful test observes the outcome your user cares about. A successful HTTP response alone can hide a missing result.
+
+Use your own app for **Finish the core journey and test it**. Start with your latest Product Context and the previous day’s evidence. Reuse work already completed today.
+
+## How to judge the result
+
+Compare checking only that the page opens with asserting the promised outcome. The second gives your reviewer a way to check the claim. If the test is intermittent, replace live network data and arbitrary sleeps with deterministic fixtures.
+
+<Section name="practical">
+
+## Apply it to your app
+
+1. Write a concrete starting state, action and expected outcome for the main journey.
+
+2. Add one automated test using the existing runner and synthetic data. Assert the visible result or persisted state.
+
+3. Temporarily change only the expected value locally. Confirm failure, restore it and show a passing run.
+
+## Ask Claude or Codex for help
+
+> Read my sanitised Product Context and relevant evidence. Work on “Prove the core behaviour” only. Write a concrete starting state, action and expected outcome for the main journey. Add one automated test using the existing runner and synthetic data. Assert the visible result or persisted state. Temporarily change only the expected value locally. Confirm failure, restore it and show a passing run. Return a proposed behaviour test record with these fields — Fixture, Action, Assertion, Failure evidence, Passing command, Commit. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+
+## Check your work
+
+> Review my behaviour test record against this standard — A committed test fails on the wrong result and passes on the correct one. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+
+## Submit
+
+Complete the downloadable worksheet. In the shared Day 4 GitHub update, include a redacted link or short result, the decision and any open issue. Keep private material outside public repositories.
+
+**Done when** — A committed test fails on the wrong result and passes on the correct one. If blocked, record the missing check and owner instead of marking it passed.
+
+</Section>
