@@ -1,0 +1,52 @@
+---
+title: "Receive an alert and measure speed"
+day: 11
+type: "text"
+duration: "15–20 min"
+category: "deploy"
+stack: "any"
+status: "draft"
+summary: "An alert is useful when a person receives it and knows what to check. Pair availability with a representative journey time."
+objectives: ["Receive an alert and measure speed","Produce a monitoring record"]
+quiz: [{"q":"Which is stronger evidence for “Receive an alert and measure speed”?","options":["a configured but untested alert","a confirmed delivery with a response action"],"answer":1,"explain":"An alert is useful when a person receives it and knows what to check. Pair availability with a representative journey time. A test reaches its owner and the live baseline has units and context."}]
+passScore: 1
+checklist: ["Configure one uptime or error alert through an available provider. Choose an owner and first diagnostic step.","Use the provider test function or a harmless test event. Confirm receipt and mark the time.","Repeat Day 1 measurements on the pilot. Record the median and a target. Separate environment differences from regressions.","A test reaches its owner and the live baseline has units and context"]
+github: false
+assets: [{"title":"Monitoring record","file":"day-11.csv","kind":"template"}]
+---
+
+## Why this matters
+
+An alert is useful when a person receives it and knows what to check. Pair availability with a representative journey time.
+
+Use your own app for **One alert and a baseline**. Start with your latest Product Context and the previous day’s evidence. Reuse work already completed today.
+
+## How to judge the result
+
+Compare a configured but untested alert with a confirmed delivery with a response action. The second gives your reviewer a way to check the claim. If delivery fails, verify the destination and notification settings before declaring monitoring ready.
+
+<Section name="practical">
+
+## Apply it to your app
+
+1. Configure one uptime or error alert through an available provider. Choose an owner and first diagnostic step.
+
+2. Use the provider test function or a harmless test event. Confirm receipt and mark the time.
+
+3. Repeat Day 1 measurements on the pilot. Record the median and a target. Separate environment differences from regressions.
+
+## Ask Claude or Codex for help
+
+> Read my sanitised Product Context and relevant evidence. Work on “Receive an alert and measure speed” only. Configure one uptime or error alert through an available provider. Choose an owner and first diagnostic step. Use the provider test function or a harmless test event. Confirm receipt and mark the time. Repeat Day 1 measurements on the pilot. Record the median and a target. Separate environment differences from regressions. Return a proposed monitoring record with these fields — Signal, Threshold, Recipient role, Test time, Receipt time, First response, Median ms, Target ms. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+
+## Check your work
+
+> Review my monitoring record against this standard — A test reaches its owner and the live baseline has units and context. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+
+## Submit
+
+Complete the downloadable worksheet. In the shared Day 11 GitHub update, include a redacted link or short result, the decision and any open issue. Keep private material outside public repositories.
+
+**Done when** — A test reaches its owner and the live baseline has units and context. If blocked, record the missing check and owner instead of marking it passed.
+
+</Section>
