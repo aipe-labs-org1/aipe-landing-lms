@@ -1,0 +1,52 @@
+---
+title: "Make the release decision"
+day: 14
+type: "text"
+duration: "15–20 min"
+category: "demo"
+stack: "any"
+status: "draft"
+summary: "Pilot readiness is a decision for a defined audience. Evidence of a working journey cannot compensate for exposed data or an untested recovery path."
+objectives: ["Make the release decision","Produce a release assessment"]
+quiz: [{"q":"Which is stronger evidence for “Make the release decision”?","options":["holding when a critical safeguard fails","releasing because most checks passed"],"answer":0,"explain":"Pilot readiness is a decision for a defined audience. Evidence of a working journey cannot compensate for exposed data or an untested recovery path. The pilot decision follows the evidence and explicitly names unresolved risks."}]
+passScore: 1
+checklist: ["Collect the revision, reviewed pull request, live check, access results, recovery evidence, alert receipt and cost controls.","Have a second person attempt the journey. Record blockers with owners and dates. Restrict scope or hold if critical checks fail.","Deliver the technical portion of the three-minute demo. State who can use the pilot and what would trigger a pause.","The pilot decision follows the evidence and explicitly names unresolved risks"]
+github: false
+assets: [{"title":"Release assessment","file":"day-14.csv","kind":"template"}]
+---
+
+## Why this matters
+
+Pilot readiness is a decision for a defined audience. Evidence of a working journey cannot compensate for exposed data or an untested recovery path.
+
+Use your own app for **Submit and demo your pilot**. Start with your latest Product Context and the previous day’s evidence. Reuse work already completed today.
+
+## How to judge the result
+
+Compare releasing because most checks passed with holding when a critical safeguard fails. The second gives your reviewer a way to check the claim. If a reviewer cannot access the pilot, check invitation scope and repeat with a fresh session.
+
+<Section name="practical">
+
+## Apply it to your app
+
+1. Collect the revision, reviewed pull request, live check, access results, recovery evidence, alert receipt and cost controls.
+
+2. Have a second person attempt the journey. Record blockers with owners and dates. Restrict scope or hold if critical checks fail.
+
+3. Deliver the technical portion of the three-minute demo. State who can use the pilot and what would trigger a pause.
+
+## Ask Claude or Codex for help
+
+> Read my sanitised Product Context and relevant evidence. Work on “Make the release decision” only. Collect the revision, reviewed pull request, live check, access results, recovery evidence, alert receipt and cost controls. Have a second person attempt the journey. Record blockers with owners and dates. Restrict scope or hold if critical checks fail. Deliver the technical portion of the three-minute demo. State who can use the pilot and what would trigger a pause. Return a proposed release assessment with these fields — Revision, Audience, Journey, Access, Recovery, Alert, Cost, Blocker, Owner, Due date, Decision. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+
+## Check your work
+
+> Review my release assessment against this standard — The pilot decision follows the evidence and explicitly names unresolved risks. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+
+## Submit
+
+Complete the downloadable worksheet. In the shared Day 14 GitHub update, include a redacted link or short result, the decision and any open issue. Keep private material outside public repositories.
+
+**Done when** — The pilot decision follows the evidence and explicitly names unresolved risks. If blocked, record the missing check and owner instead of marking it passed.
+
+</Section>
