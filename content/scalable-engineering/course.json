@@ -1,8 +1,0 @@
-{
-  "order": 5,
-  "title": "Scalable Engineering (Advanced)",
-  "short": "Scalable Engineering",
-  "level": "Advanced",
-  "description": "Measure, cache, queue, test, secure, observe, deploy and scale ScaleFlow from one user towards five million, without premature complexity.",
-  "outcome": "A production-grade release path for your app: tests, CI/CD, secrets hygiene, telemetry, safe deploys and rollbacks, plus an evidence-based architecture and capacity plan."
-}

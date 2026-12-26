@@ -71,7 +71,7 @@ Mermaid diagrams (kept as code blocks). Add the video id by hand after recording
 These pages use `#` for sections, HTML-ish callouts (`<aside>` in an export) and tables, and have no quiz. Pass `--layout fullstack`:
 
 ```bash
-node scripts/notion-to-lesson.mjs "Day37-….md" --course scalable-engineering --day 12 --order 1 --layout fullstack
+node scripts/notion-to-lesson.mjs "Day37-….md" --course <course> --day 12 --order 1 --layout fullstack
 ```
 
-`--layout fullstack` drops the `# DayNN-Title` line, reads the "Estimated time" / "Timebox" and "One/Main concept" callout for `duration` and `summary`, shifts headings down one level (only when the page uses `#` sections), and turns tables into Markdown. "Learning outcome" (a sentence, not a list) becomes the single objective, and "Hands-on exercise" and "Completion checklist" become the practical work. Quizzes are written by hand afterwards. Notion Days 1-14 go to `full-stack-engineering` (`--day` = Notion day); Days 15-42 go to `scalable-engineering` (`--day` = ceil((n-14)/2), `--order` 1 for odd offsets, 2 for even).
+`--layout fullstack` drops the `# DayNN-Title` line, reads the "Estimated time" / "Timebox" and "One/Main concept" callout for `duration` and `summary`, shifts headings down one level (only when the page uses `#` sections), and turns tables into Markdown. "Learning outcome" (a sentence, not a list) becomes the single objective, and "Hands-on exercise" and "Completion checklist" become the practical work. Quizzes are written by hand afterwards. The Full Stack and Scalable Engineering courses were removed from the LMS on 2026-12-26 (they stay in Notion); if one is rebuilt, `--day` = Notion day for Days 1-14 and ceil((n-14)/2) with `--order` 1 or 2 for Days 15-42.

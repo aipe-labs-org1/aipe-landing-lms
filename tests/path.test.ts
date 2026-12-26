@@ -63,14 +63,14 @@ test("the day 14 submission asks for the live URL, issue, PR, release check and 
 
 test("unpublished and unknown lessons never reach a member", async () => {
   const { published } = await realIndexes();
-  // The Marketing stubs are drafts: not in the published index at all.
-  assert.equal(published.has("marketing/3-a-landing-page-that-converts"), false);
+  // An id that is not a published lesson is never in the published index.
+  assert.equal(published.has("marketing-your-app/day-99"), false);
   for (const d of cohort.days) {
     for (const tool of ["claude", "codex"] as const) {
       for (const id of dayLessons(d, tool, published).required) assert.ok(published.has(id), `${id} is published`);
     }
   }
-  const view = dayView({ ...cohort.days[1], lessons: { any: ["marketing/3-a-landing-page-that-converts"], claude: [], codex: [] } }, "codex", published, new Map());
+  const view = dayView({ ...cohort.days[1], lessons: { any: ["marketing-your-app/day-99"], claude: [], codex: [] } }, "codex", published, new Map());
   assert.equal(view.lessons.length, 0, "a draft lesson is not required");
 });
 

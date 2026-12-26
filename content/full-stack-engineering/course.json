@@ -1,8 +1,0 @@
-{
-  "order": 3,
-  "title": "Full Stack Engineering",
-  "short": "Full Stack",
-  "level": "Intermediate",
-  "description": "Build ScaleFlow with Codex or Claude: Next.js, React, APIs, Postgres, auth, multi-tenancy and a Python AI service, with tests and a threat model.",
-  "outcome": "A typed, authenticated multi-tenant app with a validated API, a relational schema, a Python AI service behind a clear boundary, integration tests and a written threat model."
-}
