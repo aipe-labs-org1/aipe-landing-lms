@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "gray-matter": "^4.0.3",
+    "mermaid": "^13.0.0",
     "next": "^16.4.6",
     "next-mdx-remote": "^6.0.0",
     "postgres": "^3.4.9",

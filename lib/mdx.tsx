@@ -5,9 +5,12 @@ import rehypePrettyCode from "rehype-pretty-code";
 import remarkGfm from "remark-gfm";
 import { BuildTask, DoneWhen, Note, Warning } from "@/components/Callouts";
 import { CodeBlock } from "@/components/CodeBlock";
+import { Mermaid } from "@/components/Mermaid";
+import rehypeMermaid from "./rehype-mermaid";
 
 const components = {
   pre: CodeBlock,
+  mermaid: Mermaid,
   table: (props: ComponentProps<"table">) => (
     <div className="table-wrap"><table {...props} /></div>
   ),
@@ -30,7 +33,7 @@ export async function renderMdx(source: string) {
     options: {
       mdxOptions: {
         remarkPlugins: [remarkGfm],
-        rehypePlugins: [[rehypePrettyCode, { theme: "github-dark-dimmed", keepBackground: false }]],
+        rehypePlugins: [rehypeMermaid, [rehypePrettyCode, { theme: "github-dark-dimmed", keepBackground: false }]],
       },
     },
   });
