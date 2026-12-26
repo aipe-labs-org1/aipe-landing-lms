@@ -1,0 +1,52 @@
+---
+title: "Make quality checks repeatable"
+day: 6
+type: "text"
+duration: "15–20 min"
+category: "build"
+stack: "any"
+status: "draft"
+summary: "Continuous integration runs the same checks for each proposed change. A green run is meaningful only when it covers the relevant behaviour."
+objectives: ["Make quality checks repeatable","Produce a ci review sheet"]
+quiz: [{"q":"Which is stronger evidence for “Make quality checks repeatable”?","options":["a passing run for the preview revision","a green unrelated workflow"],"answer":0,"explain":"Continuous integration runs the same checks for each proposed change. A green run is meaningful only when it covers the relevant behaviour. The tested revision matches the preview and the core test ran."}]
+passScore: 1
+checklist: ["Find the repository install, test and build commands. Confirm the Day 4 test runs locally.","Use the existing pull request workflow or add the smallest compatible job with read-only permissions and test configuration.","Link the run to the preview revision. Verify the job actually ran the test and failed steps cannot be silently ignored.","The tested revision matches the preview and the core test ran"]
+github: false
+assets: [{"title":"CI review sheet","file":"day-06.csv","kind":"template"}]
+---
+
+## Why this matters
+
+Continuous integration runs the same checks for each proposed change. A green run is meaningful only when it covers the relevant behaviour.
+
+Use your own app for **Pull request, CI and a preview**. Start with your latest Product Context and the previous day’s evidence. Reuse work already completed today.
+
+## How to judge the result
+
+Compare a green unrelated workflow with a passing run for the preview revision. The second gives your reviewer a way to check the claim. If local and CI results differ, compare runtime versions, lockfiles and test environment names.
+
+<Section name="practical">
+
+## Apply it to your app
+
+1. Find the repository install, test and build commands. Confirm the Day 4 test runs locally.
+
+2. Use the existing pull request workflow or add the smallest compatible job with read-only permissions and test configuration.
+
+3. Link the run to the preview revision. Verify the job actually ran the test and failed steps cannot be silently ignored.
+
+## Ask Claude or Codex for help
+
+> Read my sanitised Product Context and relevant evidence. Work on “Make quality checks repeatable” only. Find the repository install, test and build commands. Confirm the Day 4 test runs locally. Use the existing pull request workflow or add the smallest compatible job with read-only permissions and test configuration. Link the run to the preview revision. Verify the job actually ran the test and failed steps cannot be silently ignored. Return a proposed ci review sheet with these fields — Pull request, Revision, Install, Test, Build, Run URL, Preview, Result. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+
+## Check your work
+
+> Review my ci review sheet against this standard — The tested revision matches the preview and the core test ran. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+
+## Submit
+
+Complete the downloadable worksheet. In the shared Day 6 GitHub update, include a redacted link or short result, the decision and any open issue. Keep private material outside public repositories.
+
+**Done when** — The tested revision matches the preview and the core test ran. If blocked, record the missing check and owner instead of marking it passed.
+
+</Section>
