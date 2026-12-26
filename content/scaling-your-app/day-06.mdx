@@ -5,11 +5,11 @@ type: "text"
 duration: "15–20 min"
 category: "build"
 stack: "any"
-status: "draft"
+status: "ready"
 summary: "Continuous integration runs the same checks for each proposed change. A green run is meaningful only when it covers the relevant behaviour."
-objectives: ["Make quality checks repeatable","Produce a ci review sheet"]
-quiz: [{"q":"Which is stronger evidence for “Make quality checks repeatable”?","options":["a passing run for the preview revision","a green unrelated workflow"],"answer":0,"explain":"Continuous integration runs the same checks for each proposed change. A green run is meaningful only when it covers the relevant behaviour. The tested revision matches the preview and the core test ran."}]
-passScore: 1
+objectives: ["Make quality checks repeatable","Produce a CI review sheet"]
+quiz: [{"q":"Which is stronger evidence for “Make quality checks repeatable”?","options":["a passing run for the preview revision","a green unrelated workflow"],"answer":0,"explain":"Continuous integration runs the same checks for each proposed change. A green run is meaningful only when it covers the relevant behaviour. The tested revision matches the preview and the core test ran."},{"q":"When is a green CI run meaningful?","options":["Whenever the badge is green","When it finishes quickly","When it covers the relevant behaviour"],"answer":2,"explain":"A green run only counts if the Day 4 test actually ran."},{"q":"What permissions should the new CI job have?","options":["Write access to the repository","Read-only","Deploy access"],"answer":1,"explain":"Add the smallest compatible job with read-only permissions."},{"q":"Local tests pass but CI fails. What do you compare?","options":["The editor themes","The commit authors","Runtime versions, lockfiles and test environment names"],"answer":2,"explain":"Differences between environments explain most local-versus-CI gaps."},{"q":"What do you link the CI run to?","options":["The newest branch","The preview revision","The README"],"answer":1,"explain":"The tested revision must match the preview."}]
+passScore: 0.8
 checklist: ["Find the repository install, test and build commands. Confirm the Day 4 test runs locally.","Use the existing pull request workflow or add the smallest compatible job with read-only permissions and test configuration.","Link the run to the preview revision. Verify the job actually ran the test and failed steps cannot be silently ignored.","The tested revision matches the preview and the core test ran"]
 github: false
 assets: [{"title":"CI review sheet","file":"day-06.csv","kind":"template"}]
@@ -37,11 +37,11 @@ Compare a green unrelated workflow with a passing run for the preview revision. 
 
 ## Ask Claude or Codex for help
 
-> Read my sanitised Product Context and relevant evidence. Work on “Make quality checks repeatable” only. Find the repository install, test and build commands. Confirm the Day 4 test runs locally. Use the existing pull request workflow or add the smallest compatible job with read-only permissions and test configuration. Link the run to the preview revision. Verify the job actually ran the test and failed steps cannot be silently ignored. Return a proposed ci review sheet with these fields — Pull request, Revision, Install, Test, Build, Run URL, Preview, Result. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+> Read my sanitised Product Context and relevant evidence. Work on “Make quality checks repeatable” only. Find the repository install, test and build commands. Confirm the Day 4 test runs locally. Use the existing pull request workflow or add the smallest compatible job with read-only permissions and test configuration. Link the run to the preview revision. Verify the job actually ran the test and failed steps cannot be silently ignored. Return a proposed CI review sheet with these fields — Pull request, Revision, Install, Test, Build, Run URL, Preview, Result. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
 
 ## Check your work
 
-> Review my ci review sheet against this standard — The tested revision matches the preview and the core test ran. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+> Review my CI review sheet against this standard — The tested revision matches the preview and the core test ran. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
 
 ## Submit
 

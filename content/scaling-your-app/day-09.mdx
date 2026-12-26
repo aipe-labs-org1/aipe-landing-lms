@@ -5,12 +5,12 @@ type: "text"
 duration: "15–20 min"
 category: "deploy"
 stack: "any"
-status: "draft"
+status: "ready"
 summary: "A successful build proves compilation. A smoke check confirms the deployed route, configuration and dependencies work together."
 objectives: ["Verify the live pilot","Produce a deployment record"]
-quiz: [{"q":"Which is stronger evidence for “Verify the live pilot”?","options":["the hosting build badge","a clean-session journey on the pilot"],"answer":1,"explain":"A successful build proves compilation. A smoke check confirms the deployed route, configuration and dependencies work together. A fresh user can complete the intended journey on the deployed revision."}]
-passScore: 1
-checklist: ["Confirm the Day 8 release decision and approved pilot URL. Record the deployed revision.","Open a clean session as a pilot user. Complete the core action with synthetic input and verify its result.","Check refresh behaviour and one restricted route if applicable. Stop invitations and use the recovery plan if a critical check fails.","A fresh user can complete the intended journey on the deployed revision"]
+quiz: [{"q":"Which is stronger evidence for “Verify the live pilot”?","options":["the hosting build badge","a clean-session journey on the pilot"],"answer":1,"explain":"A successful build proves compilation. A smoke check confirms the deployed route, configuration and dependencies work together. A fresh user can complete the intended journey on the deployed revision."},{"q":"What does a successful build prove?","options":["That the code compiled","That the pilot works for users","That the data is safe"],"answer":0,"explain":"A smoke check confirms route, configuration and dependencies work together."},{"q":"How do you open the pilot for the check?","options":["In your usual logged-in browser","In a clean session as a pilot user","From the hosting dashboard"],"answer":1,"explain":"A fresh user is the real test."},{"q":"It only works in your existing session. What do you check?","options":["The browser version","Your internet speed","Redirects and environment-specific configuration names"],"answer":2,"explain":"Session state hides configuration gaps."},{"q":"A critical check fails on the live pilot. What do you do?","options":["Invite fewer people and continue","Wait and recheck tomorrow","Stop invitations and use the recovery plan"],"answer":2,"explain":"Do not invite users to a pilot that fails a critical check."}]
+passScore: 0.8
+checklist: ["Confirm the Day 8 release decision is go and name the pilot URL you will test. Record the deployed revision.","Open a clean session as a pilot user. Complete the core action with synthetic input and verify its result.","Check refresh behaviour and one restricted route if applicable. Stop invitations and use the recovery plan if a critical check fails.","A fresh user can complete the intended journey on the deployed revision"]
 github: false
 assets: [{"title":"Deployment record","file":"day-09.csv","kind":"template"}]
 ---
@@ -29,7 +29,7 @@ Compare the hosting build badge with a clean-session journey on the pilot. The s
 
 ## Apply it to your app
 
-1. Confirm the Day 8 release decision and approved pilot URL. Record the deployed revision.
+1. Confirm the Day 8 release decision is go and name the pilot URL you will test. Record the deployed revision.
 
 2. Open a clean session as a pilot user. Complete the core action with synthetic input and verify its result.
 
@@ -37,7 +37,7 @@ Compare the hosting build badge with a clean-session journey on the pilot. The s
 
 ## Ask Claude or Codex for help
 
-> Read my sanitised Product Context and relevant evidence. Work on “Verify the live pilot” only. Confirm the Day 8 release decision and approved pilot URL. Record the deployed revision. Open a clean session as a pilot user. Complete the core action with synthetic input and verify its result. Check refresh behaviour and one restricted route if applicable. Stop invitations and use the recovery plan if a critical check fails. Return a proposed deployment record with these fields — URL, Revision, Time, User role, Action, Expected, Observed, Release decision. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+> Read my sanitised Product Context and relevant evidence. Work on “Verify the live pilot” only. Confirm the Day 8 release decision is go and name the pilot URL you will test. Record the deployed revision. Open a clean session as a pilot user. Complete the core action with synthetic input and verify its result. Check refresh behaviour and one restricted route if applicable. Stop invitations and use the recovery plan if a critical check fails. Return a proposed deployment record with these fields — URL, Revision, Time, User role, Action, Expected, Observed, Release decision. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
 
 ## Check your work
 

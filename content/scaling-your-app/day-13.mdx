@@ -5,12 +5,12 @@ type: "text"
 duration: "15–20 min"
 category: "launch"
 stack: "any"
-status: "draft"
+status: "ready"
 summary: "A notification warns you about spending. Only an enforced limit stops further consumption. Protect the resource most likely to exhaust its allowance."
 objectives: ["Bound usage before outreach","Produce a usage control card"]
-quiz: [{"q":"Which is stronger evidence for “Bound usage before outreach”?","options":["calling any budget email a hard cap","distinguishing warning from enforcement"],"answer":1,"explain":"A notification warns you about spending. Only an enforced limit stops further consumption. Protect the resource most likely to exhaust its allowance. The recorded behaviour matches the actual protection and remaining risk."}]
-passScore: 1
-checklist: ["Choose the costly or limited action from Day 12. Define a pilot allowance and fallback behaviour.","Configure a supported quota or application limit. For a static app use a hosting budget notification and a documented manual stop rule if caps are unavailable.","Check the boundary with a small local test fixture or provider test notification. Record whether protection is automatic or manual.","The recorded behaviour matches the actual protection and remaining risk"]
+quiz: [{"q":"Which is stronger evidence for “Bound usage before outreach”?","options":["calling any budget email a hard cap","distinguishing warning from enforcement"],"answer":1,"explain":"A notification warns you about spending. Only an enforced limit stops further consumption. Protect the resource most likely to exhaust its allowance. The recorded behaviour matches the actual protection and remaining risk."},{"q":"What is the difference between a notification and a limit?","options":["A notification warns; only an enforced limit stops consumption","There is none","A limit only warns"],"answer":0,"explain":"Do not call a budget email a hard cap."},{"q":"A static app cannot enforce a cap. What do you document?","options":["A hosting budget notification and a manual stop rule","Nothing","A bigger budget"],"answer":0,"explain":"Name who acts, and when."},{"q":"Enforcement cannot be verified. What do you do?","options":["Open to everyone","Remove the warning","Keep the audience limited and assign a person to act on warnings"],"answer":2,"explain":"Limit exposure until the boundary is proven."},{"q":"What do you record about the protection?","options":["Whether it is automatic or manual","Who configured it first","Its price"],"answer":0,"explain":"The card must match the protection that actually exists."}]
+passScore: 0.8
+checklist: ["Choose the costly or limited action from the Day 12 limiting quota. Define a pilot allowance and fallback behaviour.","Configure a supported quota or application limit. For a static app use a hosting budget notification and a documented manual stop rule if caps are unavailable. For an AI feature cap requests per user and per day in your own code.","Check the boundary with a small local test fixture or provider test notification. Record whether protection is automatic or manual.","The recorded behaviour matches the actual protection and remaining risk"]
 github: false
 assets: [{"title":"Usage control card","file":"day-13.csv","kind":"template"}]
 ---
@@ -29,15 +29,15 @@ Compare calling any budget email a hard cap with distinguishing warning from enf
 
 ## Apply it to your app
 
-1. Choose the costly or limited action from Day 12. Define a pilot allowance and fallback behaviour.
+1. Choose the costly or limited action from the Day 12 limiting quota. Define a pilot allowance and fallback behaviour.
 
-2. Configure a supported quota or application limit. For a static app use a hosting budget notification and a documented manual stop rule if caps are unavailable.
+2. Configure a supported quota or application limit. For a static app use a hosting budget notification and a documented manual stop rule if caps are unavailable. For an AI feature cap requests per user and per day in your own code.
 
 3. Check the boundary with a small local test fixture or provider test notification. Record whether protection is automatic or manual.
 
 ## Ask Claude or Codex for help
 
-> Read my sanitised Product Context and relevant evidence. Work on “Bound usage before outreach” only. Choose the costly or limited action from Day 12. Define a pilot allowance and fallback behaviour. Configure a supported quota or application limit. For a static app use a hosting budget notification and a documented manual stop rule if caps are unavailable. Check the boundary with a small local test fixture or provider test notification. Record whether protection is automatic or manual. Return a proposed usage control card with these fields — Resource, Limit, Window, Enforcement, At limit, Test result, Owner, Stop rule. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+> Read my sanitised Product Context and relevant evidence. Work on “Bound usage before outreach” only. Choose the costly or limited action from the Day 12 limiting quota. Define a pilot allowance and fallback behaviour. Configure a supported quota or application limit. For a static app use a hosting budget notification and a documented manual stop rule if caps are unavailable. For an AI feature cap requests per user and per day in your own code. Check the boundary with a small local test fixture or provider test notification. Record whether protection is automatic or manual. Return a proposed usage control card with these fields — Resource, Limit, Window, Enforcement, At limit, Test result, Owner, Stop rule. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
 
 ## Check your work
 

@@ -253,8 +253,9 @@ describe("member journey (database)", { skip: !reachable }, () => {
     assert.deepEqual(await cohortPath.memberRoute(other.id), { tool: "codex", source: "onboarding" });
 
     // A lesson finished before the path existed (old-style completion) counts when the path reuses it.
-    const day1Lesson = path.days[0].lessons.claude[0];
-    await sql`insert into cohort.lesson_progress (user_id, lesson_slug) values (${u.id}, ${day1Lesson})`;
+    for (const l of (await cohortPath.memberPath(u.id)).progress.views[0].lessons) { // every required lesson on their route
+      await sql`insert into cohort.lesson_progress (user_id, lesson_slug) values (${u.id}, ${l.id})`;
+    }
     let mp = await cohortPath.memberPath(u.id);
     assert.equal(mp.progress.views[0].lessons[0].done, true, "reused lesson is already done");
     assert.equal(mp.progress.views[0].complete, false);

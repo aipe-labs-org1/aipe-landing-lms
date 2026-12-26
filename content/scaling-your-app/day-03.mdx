@@ -5,11 +5,11 @@ type: "text"
 duration: "15–20 min"
 category: "build"
 stack: "any"
-status: "draft"
+status: "ready"
 summary: "A coding assistant inherits the permissions of its tools. Small changes are easier to inspect and reverse."
-objectives: ["Set agent boundaries","Produce a agent review card"]
-quiz: [{"q":"Which is stronger evidence for “Set agent boundaries”?","options":["an unrestricted implementation request","a scoped plan with review points"],"answer":1,"explain":"A coding assistant inherits the permissions of its tools. Small changes are easier to inspect and reverse. The plan stays within scope and names a verification command."}]
-passScore: 1
+objectives: ["Set agent boundaries","Produce an agent review card"]
+quiz: [{"q":"Which is stronger evidence for “Set agent boundaries”?","options":["a scoped plan with review points","an unrestricted implementation request"],"answer":0,"explain":"A coding assistant inherits the permissions of its tools. Small changes are easier to inspect and reverse. The plan stays within scope and names a verification command."},{"q":"What should repository instructions require before an agent edits files?","options":["A longer prompt","Admin access","A plan"],"answer":2,"explain":"Require a plan before edits so the scope can be inspected and reversed."},{"q":"Which are examples of protected areas?","options":["The README and the licence","Live configuration and user records","Test fixtures"],"answer":1,"explain":"Protect what cannot be easily undone or that holds real people's data."},{"q":"The agent's plan needs production access. What do you do?","options":["Replace the dependency with a fixture and rerun the review","Grant access for this one task","Skip the review"],"answer":0,"explain":"Keep the work inside local, reversible boundaries."},{"q":"What must an acceptable plan name?","options":["The agent's model version","A deadline","A verification command"],"answer":2,"explain":"The plan stays within scope and names a verification command."}]
+passScore: 0.8
 checklist: ["Open your repository instructions. Identify one permitted task and protected areas such as live configuration and user records.","Add instructions for allowed paths, local checks and actions requiring approval. Require a plan before edits.","Ask for a read-only plan for your first issue. Compare proposed files and commands against those boundaries.","The plan stays within scope and names a verification command"]
 github: false
 assets: [{"title":"Agent review card","file":"day-03.csv","kind":"template"}]

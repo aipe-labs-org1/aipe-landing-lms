@@ -5,12 +5,12 @@ type: "text"
 duration: "15–20 min"
 category: "deploy"
 stack: "any"
-status: "draft"
+status: "ready"
 summary: "Rolling back code may leave changed data behind. A safe release accounts for both application and data recovery."
 objectives: ["Plan recovery before release","Produce a recovery runbook"]
-quiz: [{"q":"Which is stronger evidence for “Plan recovery before release”?","options":["checking application and data separately","assuming code rollback restores data"],"answer":0,"explain":"Rolling back code may leave changed data behind. A safe release accounts for both application and data recovery. A safe rehearsal verifies the recovered state or the release remains blocked."}]
-passScore: 1
-checklist: ["Record the last working revision, environment names and conditions for stopping a release.","Identify a backup or export and rehearse recovery on a disposable copy. For static sites restore a prior build in preview.","Check a sample record or page after recovery. Document who can revert and how to verify success. Flag untested migrations.","A safe rehearsal verifies the recovered state or the release remains blocked"]
+quiz: [{"q":"Which is stronger evidence for “Plan recovery before release”?","options":["assuming code rollback restores data","checking application and data separately"],"answer":1,"explain":"Rolling back code may leave changed data behind. A safe release accounts for both application and data recovery. A safe rehearsal verifies the recovered state or the release remains blocked."},{"q":"What can a code rollback leave behind?","options":["Changed data","Nothing","Only old code"],"answer":0,"explain":"Rolling back code may leave changed data behind."},{"q":"Where do you rehearse recovery?","options":["On a disposable copy (for a static site, a prior build in preview)","On live data","Nowhere before release"],"answer":0,"explain":"Rehearse without risking the pilot."},{"q":"Restoration is unavailable. What happens to data-changing releases?","options":["They ship with a warning","They ship at night","They stay out of the pilot until recovery is verified"],"answer":2,"explain":"No verified restore means no data-changing release."},{"q":"What decision does Day 8 end with?","options":["A go or hold decision for the pilot","A launch date","A pricing change"],"answer":0,"explain":"Day 9 starts from this decision."}]
+passScore: 0.8
+checklist: ["Record the last working revision, environment names and conditions for stopping a release.","Identify a backup or export and rehearse recovery on a disposable copy. For static sites restore a prior build in preview.","Check a sample record or page after recovery. Document who can revert and how to verify success. Flag untested migrations. Record a go or hold decision for the pilot.","A safe rehearsal verifies the recovered state or the release remains blocked"]
 github: false
 assets: [{"title":"Recovery runbook","file":"day-08.csv","kind":"template"}]
 ---
@@ -33,11 +33,11 @@ Compare assuming code rollback restores data with checking application and data 
 
 2. Identify a backup or export and rehearse recovery on a disposable copy. For static sites restore a prior build in preview.
 
-3. Check a sample record or page after recovery. Document who can revert and how to verify success. Flag untested migrations.
+3. Check a sample record or page after recovery. Document who can revert and how to verify success. Flag untested migrations. Record a go or hold decision for the pilot.
 
 ## Ask Claude or Codex for help
 
-> Read my sanitised Product Context and relevant evidence. Work on “Plan recovery before release” only. Record the last working revision, environment names and conditions for stopping a release. Identify a backup or export and rehearse recovery on a disposable copy. For static sites restore a prior build in preview. Check a sample record or page after recovery. Document who can revert and how to verify success. Flag untested migrations. Return a proposed recovery runbook with these fields — Trigger, Owner, Good revision, Config names, Backup location, Restore steps, Verification, Elapsed time. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+> Read my sanitised Product Context and relevant evidence. Work on “Plan recovery before release” only. Record the last working revision, environment names and conditions for stopping a release. Identify a backup or export and rehearse recovery on a disposable copy. For static sites restore a prior build in preview. Check a sample record or page after recovery. Document who can revert and how to verify success. Flag untested migrations. Record a go or hold decision for the pilot. Return a proposed recovery runbook with these fields — Trigger, Owner, Good revision, Config names, Backup location, Restore steps, Verification, Elapsed time, Release decision. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
 
 ## Check your work
 
