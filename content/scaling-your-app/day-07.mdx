@@ -1,0 +1,52 @@
+---
+title: "Find the slowest step"
+day: 7
+type: "text"
+duration: "15–20 min"
+category: "demo"
+stack: "any"
+status: "draft"
+summary: "A long request might be waiting for an image, a remote API or a database. Identify the dominant delay before choosing a fix."
+objectives: ["Find the slowest step","Produce a clinic performance review"]
+quiz: [{"q":"Which is stronger evidence for “Find the slowest step”?","options":["adding a cache immediately","measuring the largest delay first"],"answer":1,"explain":"A long request might be waiting for an image, a remote API or a database. Identify the dominant delay before choosing a fix. A reviewer can reproduce the observation and tell a hypothesis from a measurement."}]
+passScore: 1
+checklist: ["Repeat your baseline on the preview. Inspect the browser network waterfall or existing timing logs with synthetic data.","Identify the slowest relevant step and compare its duration to the end-to-end time. For a database-backed app check repeated calls.","At the clinic demonstrate the test and timing, describe one likely cause and create a measured follow-up issue.","A reviewer can reproduce the observation and tell a hypothesis from a measurement"]
+github: false
+assets: [{"title":"Clinic performance review","file":"day-07.csv","kind":"template"}]
+---
+
+## Why this matters
+
+A long request might be waiting for an image, a remote API or a database. Identify the dominant delay before choosing a fix.
+
+Use your own app for **Build clinic demo**. Start with your latest Product Context and the previous day’s evidence. Reuse work already completed today.
+
+## How to judge the result
+
+Compare adding a cache immediately with measuring the largest delay first. The second gives your reviewer a way to check the claim. Parallel requests overlap. Use the critical path instead of adding every duration.
+
+<Section name="practical">
+
+## Apply it to your app
+
+1. Repeat your baseline on the preview. Inspect the browser network waterfall or existing timing logs with synthetic data.
+
+2. Identify the slowest relevant step and compare its duration to the end-to-end time. For a database-backed app check repeated calls.
+
+3. At the clinic demonstrate the test and timing, describe one likely cause and create a measured follow-up issue.
+
+## Ask Claude or Codex for help
+
+> Read my sanitised Product Context and relevant evidence. Work on “Find the slowest step” only. Repeat your baseline on the preview. Inspect the browser network waterfall or existing timing logs with synthetic data. Identify the slowest relevant step and compare its duration to the end-to-end time. For a database-backed app check repeated calls. At the clinic demonstrate the test and timing, describe one likely cause and create a measured follow-up issue. Return a proposed clinic performance review with these fields — Preview, Journey, Total ms, Slowest step, Step ms, Evidence, Next test, Owner. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+
+## Check your work
+
+> Review my clinic performance review against this standard — A reviewer can reproduce the observation and tell a hypothesis from a measurement. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+
+## Submit
+
+Complete the downloadable worksheet. In the shared Day 7 GitHub update, include a redacted link or short result, the decision and any open issue. Keep private material outside public repositories.
+
+**Done when** — A reviewer can reproduce the observation and tell a hypothesis from a measurement. If blocked, record the missing check and owner instead of marking it passed.
+
+</Section>
