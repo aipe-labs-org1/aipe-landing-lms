@@ -5,12 +5,12 @@ type: "text"
 duration: "15–20 min"
 category: "build"
 stack: "any"
-status: "draft"
+status: "ready"
 summary: "A field can leave the app through logs or analytics even when you never save it in a database. Collect only what the journey needs."
 objectives: ["Follow the data","Produce a data inventory"]
-quiz: [{"q":"Which is stronger evidence for “Follow the data”?","options":["a trace including external services","a list of database tables"],"answer":0,"explain":"A field can leave the app through logs or analytics even when you never save it in a database. Collect only what the journey needs. Every destination has a purpose and a responsible owner."}]
-passScore: 1
-checklist: ["Use fictional input to trace one action from screen to service and storage. Include third parties.","Mark the purpose, reader and deletion point for each field. For a static page trace the hosting request.","Remove one unnecessary field from the plan or justify every retained field. Link a follow-up issue for any unknown.","Every destination has a purpose and a responsible owner"]
+quiz: [{"q":"Which is stronger evidence for “Follow the data”?","options":["a trace including external services","a list of database tables"],"answer":0,"explain":"A field can leave the app through logs or analytics even when you never save it in a database. Collect only what the journey needs. Every destination has a purpose and a responsible owner."},{"q":"How can a field leave the app without ever being saved in a database?","options":["It cannot leave without being stored","Through logs or analytics","Only through the browser's back button"],"answer":1,"explain":"Logs, analytics and third parties are destinations even when no table holds the field."},{"q":"What do you mark against each field in the inventory?","options":["Colour, size and font","Purpose, reader and deletion point","Author, reviewer and approver"],"answer":1,"explain":"Every destination needs a purpose, a reader and a point where the data is deleted."},{"q":"A provider setting is unclear. What do you record?","options":["Safe, because nothing has gone wrong yet","Nothing, until a user complains","Unknown, with someone assigned to verify it before real data enters"],"answer":2,"explain":"Mark missing observations unknown and assign verification."},{"q":"For a static page with no database, what do you trace?","options":["The hosting request","Nothing, there is no data","The database schema"],"answer":0,"explain":"Even a static page sends requests to a host, which sees them."}]
+passScore: 0.8
+checklist: ["Use fictional input to trace one action from screen to service and storage. Include third parties.","Mark the purpose, reader and deletion point for each field. For a static page trace the hosting request. For an AI feature list the model provider as a destination.","Remove one unnecessary field from the plan or justify every retained field. Link a follow-up issue for any unknown.","Every destination has a purpose and a responsible owner"]
 github: false
 assets: [{"title":"Data inventory","file":"day-02.csv","kind":"template"}]
 ---
@@ -31,13 +31,13 @@ Compare a list of database tables with a trace including external services. The 
 
 1. Use fictional input to trace one action from screen to service and storage. Include third parties.
 
-2. Mark the purpose, reader and deletion point for each field. For a static page trace the hosting request.
+2. Mark the purpose, reader and deletion point for each field. For a static page trace the hosting request. For an AI feature list the model provider as a destination.
 
 3. Remove one unnecessary field from the plan or justify every retained field. Link a follow-up issue for any unknown.
 
 ## Ask Claude or Codex for help
 
-> Read my sanitised Product Context and relevant evidence. Work on “Follow the data” only. Use fictional input to trace one action from screen to service and storage. Include third parties. Mark the purpose, reader and deletion point for each field. For a static page trace the hosting request. Remove one unnecessary field from the plan or justify every retained field. Link a follow-up issue for any unknown. Return a proposed data inventory with these fields — Field, Source, Destination, Reader, Purpose, Retention, Decision. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+> Read my sanitised Product Context and relevant evidence. Work on “Follow the data” only. Use fictional input to trace one action from screen to service and storage. Include third parties. Mark the purpose, reader and deletion point for each field. For a static page trace the hosting request. For an AI feature list the model provider as a destination. Remove one unnecessary field from the plan or justify every retained field. Link a follow-up issue for any unknown. Return a proposed data inventory with these fields — Field, Source, Destination, Reader, Purpose, Retention, Decision. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
 
 ## Check your work
 

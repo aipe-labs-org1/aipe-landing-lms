@@ -5,12 +5,12 @@ type: "text"
 duration: "15–20 min"
 category: "build"
 stack: "any"
-status: "draft"
+status: "ready"
 summary: "A useful test observes the outcome your user cares about. A successful HTTP response alone can hide a missing result."
 objectives: ["Prove the core behaviour","Produce a behaviour test record"]
-quiz: [{"q":"Which is stronger evidence for “Prove the core behaviour”?","options":["asserting the promised outcome","checking only that the page opens"],"answer":0,"explain":"A useful test observes the outcome your user cares about. A successful HTTP response alone can hide a missing result. A committed test fails on the wrong result and passes on the correct one."}]
-passScore: 1
-checklist: ["Write a concrete starting state, action and expected outcome for the main journey.","Add one automated test using the existing runner and synthetic data. Assert the visible result or persisted state.","Temporarily change only the expected value locally. Confirm failure, restore it and show a passing run.","A committed test fails on the wrong result and passes on the correct one"]
+quiz: [{"q":"Which is stronger evidence for “Prove the core behaviour”?","options":["checking only that the page opens","asserting the promised outcome"],"answer":1,"explain":"A useful test observes the outcome your user cares about. A successful HTTP response alone can hide a missing result. A committed test fails on the wrong result and passes on the correct one."},{"q":"A page returns HTTP 200. Why is that not enough proof?","options":["200 only counts on weekdays","It proves the test is slow","It can hide a missing result"],"answer":2,"explain":"A useful test observes the outcome your user cares about."},{"q":"What is the negative control?","options":["Change only the expected value, confirm the test fails, restore it, confirm it passes","Delete the test, then re-add it","Run the test twice"],"answer":0,"explain":"A test that cannot fail proves nothing."},{"q":"A test fails intermittently. What do you replace?","options":["The test runner","The assertion with a longer timeout","Live network data and arbitrary sleeps with deterministic fixtures"],"answer":2,"explain":"Intermittent tests usually depend on timing or live data."},{"q":"The journey includes a model call. How do you test it?","options":["Assert the exact wording it returns","Skip the test","Stub the reply and assert its structure"],"answer":2,"explain":"Model output varies, so assert shape, not wording."}]
+passScore: 0.8
+checklist: ["Write a concrete starting state, action and expected outcome for the main journey.","Add one automated test using the existing runner and synthetic data. Assert the visible result or persisted state. For a model-backed step stub the reply and assert its structure. For a signed-in app use a seeded test user.","Temporarily change only the expected value locally. Confirm failure, restore it and show a passing run.","A committed test fails on the wrong result and passes on the correct one"]
 github: false
 assets: [{"title":"Behaviour test record","file":"day-04.csv","kind":"template"}]
 ---
@@ -31,13 +31,13 @@ Compare checking only that the page opens with asserting the promised outcome. T
 
 1. Write a concrete starting state, action and expected outcome for the main journey.
 
-2. Add one automated test using the existing runner and synthetic data. Assert the visible result or persisted state.
+2. Add one automated test using the existing runner and synthetic data. Assert the visible result or persisted state. For a model-backed step stub the reply and assert its structure. For a signed-in app use a seeded test user.
 
 3. Temporarily change only the expected value locally. Confirm failure, restore it and show a passing run.
 
 ## Ask Claude or Codex for help
 
-> Read my sanitised Product Context and relevant evidence. Work on “Prove the core behaviour” only. Write a concrete starting state, action and expected outcome for the main journey. Add one automated test using the existing runner and synthetic data. Assert the visible result or persisted state. Temporarily change only the expected value locally. Confirm failure, restore it and show a passing run. Return a proposed behaviour test record with these fields — Fixture, Action, Assertion, Failure evidence, Passing command, Commit. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+> Read my sanitised Product Context and relevant evidence. Work on “Prove the core behaviour” only. Write a concrete starting state, action and expected outcome for the main journey. Add one automated test using the existing runner and synthetic data. Assert the visible result or persisted state. For a model-backed step stub the reply and assert its structure. For a signed-in app use a seeded test user. Temporarily change only the expected value locally. Confirm failure, restore it and show a passing run. Return a proposed behaviour test record with these fields — Fixture, Action, Assertion, Failure evidence, Passing command, Commit. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
 
 ## Check your work
 

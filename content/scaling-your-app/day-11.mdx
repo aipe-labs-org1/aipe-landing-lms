@@ -5,11 +5,11 @@ type: "text"
 duration: "15–20 min"
 category: "deploy"
 stack: "any"
-status: "draft"
+status: "ready"
 summary: "An alert is useful when a person receives it and knows what to check. Pair availability with a representative journey time."
 objectives: ["Receive an alert and measure speed","Produce a monitoring record"]
-quiz: [{"q":"Which is stronger evidence for “Receive an alert and measure speed”?","options":["a configured but untested alert","a confirmed delivery with a response action"],"answer":1,"explain":"An alert is useful when a person receives it and knows what to check. Pair availability with a representative journey time. A test reaches its owner and the live baseline has units and context."}]
-passScore: 1
+quiz: [{"q":"Which is stronger evidence for “Receive an alert and measure speed”?","options":["a confirmed delivery with a response action","a configured but untested alert"],"answer":0,"explain":"An alert is useful when a person receives it and knows what to check. Pair availability with a representative journey time. A test reaches its owner and the live baseline has units and context."},{"q":"When is an alert useful?","options":["When it is configured","When it fires often","When a person receives it and knows what to check"],"answer":2,"explain":"An untested alert is a guess."},{"q":"What do you pair with availability?","options":["The number of deploys","The size of the bundle","A representative journey time"],"answer":2,"explain":"Up is not the same as usable."},{"q":"The test alert never arrives. What do you do?","options":["Lower the threshold","Verify the destination and notification settings before calling monitoring ready","Assume it will work in production"],"answer":1,"explain":"Monitoring is ready only when delivery is confirmed."},{"q":"How do you tell an environment difference from a regression?","options":["Trust the newest number","Compare to the Day 1 baseline under the same conditions","Ignore the difference"],"answer":1,"explain":"Context makes the baseline comparable."}]
+passScore: 0.8
 checklist: ["Configure one uptime or error alert through an available provider. Choose an owner and first diagnostic step.","Use the provider test function or a harmless test event. Confirm receipt and mark the time.","Repeat Day 1 measurements on the pilot. Record the median and a target. Separate environment differences from regressions.","A test reaches its owner and the live baseline has units and context"]
 github: false
 assets: [{"title":"Monitoring record","file":"day-11.csv","kind":"template"}]

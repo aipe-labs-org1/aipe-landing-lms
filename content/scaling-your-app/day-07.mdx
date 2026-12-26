@@ -5,14 +5,14 @@ type: "text"
 duration: "15–20 min"
 category: "demo"
 stack: "any"
-status: "draft"
+status: "ready"
 summary: "A long request might be waiting for an image, a remote API or a database. Identify the dominant delay before choosing a fix."
 objectives: ["Find the slowest step","Produce a clinic performance review"]
-quiz: [{"q":"Which is stronger evidence for “Find the slowest step”?","options":["adding a cache immediately","measuring the largest delay first"],"answer":1,"explain":"A long request might be waiting for an image, a remote API or a database. Identify the dominant delay before choosing a fix. A reviewer can reproduce the observation and tell a hypothesis from a measurement."}]
-passScore: 1
-checklist: ["Repeat your baseline on the preview. Inspect the browser network waterfall or existing timing logs with synthetic data.","Identify the slowest relevant step and compare its duration to the end-to-end time. For a database-backed app check repeated calls.","At the clinic demonstrate the test and timing, describe one likely cause and create a measured follow-up issue.","A reviewer can reproduce the observation and tell a hypothesis from a measurement"]
+quiz: [{"q":"Which is stronger evidence for “Find the slowest step”?","options":["measuring the largest delay first","adding a cache immediately"],"answer":0,"explain":"A long request might be waiting for an image, a remote API or a database. Identify the dominant delay before choosing a fix. A reviewer can reproduce the observation and tell a hypothesis from a measurement."},{"q":"Requests run in parallel. How do you find the delay that matters?","options":["Add up all the durations","Use the critical path instead of adding every duration","Use the shortest request"],"answer":1,"explain":"Parallel requests overlap, so their durations do not add."},{"q":"What separates a hypothesis from a measurement?","options":["How confident you feel","How long you spent","A reviewer can reproduce the observation"],"answer":2,"explain":"A measurement can be repeated by someone else."},{"q":"In a database-backed app, what do you check for?","options":["Repeated calls","Missing indexes only","The colour of the logs"],"answer":0,"explain":"Many small repeated calls can dominate the journey."},{"q":"The journey calls a model. How do you time it?","options":["Together with the page render","Not at all","On its own, separately from your code"],"answer":2,"explain":"The model call may be the slowest step; isolate it."}]
+passScore: 0.8
+checklist: ["Repeat your baseline on the preview. Inspect the browser network waterfall or existing timing logs with synthetic data.","Identify the slowest relevant step and compare its duration to the end-to-end time. For a database-backed app check repeated calls. For an AI feature time the model call on its own.","At the clinic demonstrate the test and timing, describe one likely cause and create a measured follow-up issue.","A reviewer can reproduce the observation and tell a hypothesis from a measurement"]
 github: false
-assets: [{"title":"Clinic performance review","file":"day-07.csv","kind":"template"},{"title":"Milestone rubric","file":"assessment.md","kind":"template"}]
+assets: [{"title":"Clinic performance review","file":"day-07.csv","kind":"template"}]
 ---
 
 ## Why this matters
@@ -31,13 +31,13 @@ Compare adding a cache immediately with measuring the largest delay first. The s
 
 1. Repeat your baseline on the preview. Inspect the browser network waterfall or existing timing logs with synthetic data.
 
-2. Identify the slowest relevant step and compare its duration to the end-to-end time. For a database-backed app check repeated calls.
+2. Identify the slowest relevant step and compare its duration to the end-to-end time. For a database-backed app check repeated calls. For an AI feature time the model call on its own.
 
 3. At the clinic demonstrate the test and timing, describe one likely cause and create a measured follow-up issue.
 
 ## Ask Claude or Codex for help
 
-> Read my sanitised Product Context and relevant evidence. Work on “Find the slowest step” only. Repeat your baseline on the preview. Inspect the browser network waterfall or existing timing logs with synthetic data. Identify the slowest relevant step and compare its duration to the end-to-end time. For a database-backed app check repeated calls. At the clinic demonstrate the test and timing, describe one likely cause and create a measured follow-up issue. Return a proposed clinic performance review with these fields — Preview, Journey, Total ms, Slowest step, Step ms, Evidence, Next test, Owner. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+> Read my sanitised Product Context and relevant evidence. Work on “Find the slowest step” only. Repeat your baseline on the preview. Inspect the browser network waterfall or existing timing logs with synthetic data. Identify the slowest relevant step and compare its duration to the end-to-end time. For a database-backed app check repeated calls. For an AI feature time the model call on its own. At the clinic demonstrate the test and timing, describe one likely cause and create a measured follow-up issue. Return a proposed clinic performance review with these fields — Preview, Journey, Total ms, Slowest step, Step ms, Evidence, Next test, Owner. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
 
 ## Check your work
 

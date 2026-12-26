@@ -5,12 +5,12 @@ type: "text"
 duration: "15–20 min"
 category: "deploy"
 stack: "any"
-status: "draft"
+status: "ready"
 summary: "An interrupted request can leave the user unsure whether an action completed. Retrying blindly may create a duplicate."
 objectives: ["Recover from a failed action","Produce a failure rehearsal"]
-quiz: [{"q":"Which is stronger evidence for “Recover from a failed action”?","options":["checking existing state before retry","repeating every failed request automatically"],"answer":0,"explain":"An interrupted request can leave the user unsure whether an action completed. Retrying blindly may create a duplicate. The user can recover without an unintended duplicate."}]
-passScore: 1
-checklist: ["In local or preview mode simulate an offline request or rejected fixture during the main journey.","Check that the user sees a useful message and retains safe input. Restore connectivity and verify state before retrying.","Retry once where safe and confirm exactly one intended result. Record recovery time and an issue for any discrepancy.","The user can recover without an unintended duplicate"]
+quiz: [{"q":"Which is stronger evidence for “Recover from a failed action”?","options":["repeating every failed request automatically","checking existing state before retry"],"answer":1,"explain":"An interrupted request can leave the user unsure whether an action completed. Retrying blindly may create a duplicate. The user can recover without an unintended duplicate."},{"q":"Why is retrying blindly risky?","options":["Retries are always rejected","It makes the page slower","It may create a duplicate"],"answer":2,"explain":"An interrupted request may have completed; check before retrying."},{"q":"An operation has external effects. How do you rehearse it?","options":["With a small real payment","You do not rehearse it","With a sandbox or mock, never a real payment"],"answer":2,"explain":"Failure rehearsals must not trigger real-world effects."},{"q":"Connectivity is restored. What do you do before retrying?","options":["Verify the current state","Retry immediately","Clear the data"],"answer":0,"explain":"Check existing state before retry."},{"q":"After one safe retry, what should you confirm?","options":["Exactly one intended result","At least one result","That the retry was fast"],"answer":0,"explain":"Recovery without an unintended duplicate."}]
+passScore: 0.8
+checklist: ["In local or preview mode simulate an offline request or rejected fixture during the main journey. For a static site use the form submission. For an AI feature use a model timeout.","Check that the user sees a useful message and retains safe input. Restore connectivity and verify state before retrying.","Retry once where safe and confirm exactly one intended result. Record recovery time and an issue for any discrepancy.","The user can recover without an unintended duplicate"]
 github: false
 assets: [{"title":"Failure rehearsal","file":"day-10.csv","kind":"template"}]
 ---
@@ -29,7 +29,7 @@ Compare repeating every failed request automatically with checking existing stat
 
 ## Apply it to your app
 
-1. In local or preview mode simulate an offline request or rejected fixture during the main journey.
+1. In local or preview mode simulate an offline request or rejected fixture during the main journey. For a static site use the form submission. For an AI feature use a model timeout.
 
 2. Check that the user sees a useful message and retains safe input. Restore connectivity and verify state before retrying.
 
@@ -37,7 +37,7 @@ Compare repeating every failed request automatically with checking existing stat
 
 ## Ask Claude or Codex for help
 
-> Read my sanitised Product Context and relevant evidence. Work on “Recover from a failed action” only. In local or preview mode simulate an offline request or rejected fixture during the main journey. Check that the user sees a useful message and retains safe input. Restore connectivity and verify state before retrying. Retry once where safe and confirm exactly one intended result. Record recovery time and an issue for any discrepancy. Return a proposed failure rehearsal with these fields — Scenario, Environment, Message, State before retry, Recovery action, Final count, Time, Issue. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+> Read my sanitised Product Context and relevant evidence. Work on “Recover from a failed action” only. In local or preview mode simulate an offline request or rejected fixture during the main journey. For a static site use the form submission. For an AI feature use a model timeout. Check that the user sees a useful message and retains safe input. Restore connectivity and verify state before retrying. Retry once where safe and confirm exactly one intended result. Record recovery time and an issue for any discrepancy. Return a proposed failure rehearsal with these fields — Scenario, Environment, Message, State before retry, Recovery action, Final count, Time, Issue. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
 
 ## Check your work
 

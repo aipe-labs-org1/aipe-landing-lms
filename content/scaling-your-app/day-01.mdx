@@ -5,14 +5,14 @@ type: "text"
 duration: "15–20 min"
 category: "setup"
 stack: "any"
-status: "draft"
+status: "ready"
 summary: "A baseline gives a later change something fair to beat. A local measurement describes your device, not production capacity."
 objectives: ["Measure one journey","Produce a baseline worksheet"]
-quiz: [{"q":"Which is stronger evidence for “Measure one journey”?","options":["one fastest run","the median of comparable runs"],"answer":1,"explain":"A baseline gives a later change something fair to beat. A local measurement describes your device, not production capacity. Three comparable runs and a reproducible boundary."}]
-passScore: 1
-checklist: ["Choose one visible action and define its start and finish. If only a starter exists, time first usable render.","Run it three times with the same fixture and browser. Sort the timings and take the middle value.","Record the environment and one possible source of variation. Repeat on Day 11.","Three comparable runs and a reproducible boundary"]
+quiz: [{"q":"Which is stronger evidence for “Measure one journey”?","options":["one fastest run","the median of comparable runs"],"answer":1,"explain":"A baseline gives a later change something fair to beat. A local measurement describes your device, not production capacity. Three comparable runs and a reproducible boundary."},{"q":"Why record the environment next to your timings?","options":["So the numbers look more precise","Because every host requires it","So a later run can be compared under the same conditions"],"answer":2,"explain":"A baseline gives a later change something fair to beat, which only works if conditions match."},{"q":"Your three runs are 180, 240 and 195 ms. Which value goes in the Median column?","options":["195 ms","180 ms","205 ms","240 ms"],"answer":0,"explain":"Sort the timings and take the middle value: 180, 195, 240. 205 is the mean, not the median."},{"q":"The first run is much slower because nothing is cached yet. What should you do?","options":["Delete it without saying so","Label the first run separately","Average it into a single number"],"answer":1,"explain":"Mixing cold and warm starts distorts the comparison."},{"q":"What does a local measurement describe?","options":["Your device, not production capacity","Production capacity","The speed of every user's device"],"answer":0,"explain":"A local measurement is a baseline for later comparison, not a capacity claim."}]
+passScore: 0.8
+checklist: ["Choose one visible action and define its start and finish. If only a starter exists, time first usable render. For an AI feature fix the input and time the model call separately.","Run it three times with the same fixture and browser. Sort the timings and take the middle value.","Record the environment and one possible source of variation. Repeat on Day 11.","Three comparable runs and a reproducible boundary"]
 github: false
-assets: [{"title":"Baseline worksheet","file":"day-01.csv","kind":"template"},{"title":"Product Context","file":"product-context.md","kind":"template"}]
+assets: [{"title":"Baseline worksheet","file":"day-01.csv","kind":"template"}]
 ---
 
 ## Why this matters
@@ -29,7 +29,7 @@ Compare one fastest run with the median of comparable runs. The second gives you
 
 ## Apply it to your app
 
-1. Choose one visible action and define its start and finish. If only a starter exists, time first usable render.
+1. Choose one visible action and define its start and finish. If only a starter exists, time first usable render. For an AI feature fix the input and time the model call separately.
 
 2. Run it three times with the same fixture and browser. Sort the timings and take the middle value.
 
@@ -37,7 +37,7 @@ Compare one fastest run with the median of comparable runs. The second gives you
 
 ## Ask Claude or Codex for help
 
-> Read my sanitised Product Context and relevant evidence. Work on “Measure one journey” only. Choose one visible action and define its start and finish. If only a starter exists, time first usable render. Run it three times with the same fixture and browser. Sort the timings and take the middle value. Record the environment and one possible source of variation. Repeat on Day 11. Return a proposed baseline worksheet with these fields — Action, Start and finish, Environment, Run 1 ms, Run 2 ms, Run 3 ms, Median ms, Variation. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+> Read my sanitised Product Context and relevant evidence. Work on “Measure one journey” only. Choose one visible action and define its start and finish. If only a starter exists, time first usable render. For an AI feature fix the input and time the model call separately. Run it three times with the same fixture and browser. Sort the timings and take the middle value. Record the environment and one possible source of variation. Repeat on Day 11. Return a proposed baseline worksheet with these fields — Action, Start and finish, Environment, Run 1 ms, Run 2 ms, Run 3 ms, Median ms, Variation. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
 
 ## Check your work
 

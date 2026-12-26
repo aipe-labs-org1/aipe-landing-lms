@@ -98,10 +98,10 @@ test("a lesson counts toward a day on its lesson and quiz; the video step never 
 test("existing completion counts: a reused lesson that is already finished is done on the path", async () => {
   const { published } = await realIndexes();
   const day1 = cohort.days[0];
-  const id = day1.lessons.claude[0];
+  const id = dayLessons(day1, "claude", published).required[0]; // first required lesson on the Claude route
   const steps = published.get(id)!.steps;
   // The member finished the whole lesson earlier (every step, as legacy completions fold in).
-  const states: States = new Map([[id, done(...steps)]]);
+  const states: States = new Map(dayLessons(day1, "claude", published).required.map((r) => [r, done(...published.get(r)!.steps)] as const));
   const v = dayView(day1, "claude", published, states);
   assert.equal(v.lessons[0].done, true);
   assert.equal(v.complete, false, "tasks and evidence are still needed");
@@ -112,10 +112,11 @@ test("existing completion counts: a reused lesson that is already finished is do
 });
 
 test("a day is complete only with every task ticked, evidence submitted and required lessons done", async () => {
-  const { published } = await realIndexes();
-  // A day with no published required lessons, so only tasks and evidence count (changes as lessons are published).
-  const d = cohort.days.find((x) => dayView(x, "codex", published, new Map()).lessons.length === 0)!;
-  assert.ok(d, "some day has no published required lessons");
+  // An empty published index: no lesson is required, so only tasks and evidence count. Independent of what is published.
+  const published: Awaited<ReturnType<typeof realIndexes>>["published"] = new Map();
+  const d = cohort.days.find((x) => x.tasks.length > 0)!;
+  assert.ok(d, "some day has tasks");
+  assert.equal(dayView(d, "codex", published, new Map()).lessons.length, 0);
   const tasks = (n: number): LessonState => ({ practical: { done: n === d.tasks.length, data: { checked: Array.from({ length: n }, (_, i) => i) } } });
   const base = (st: LessonState): States => new Map([[dayLessonId(d.day), st]]);
 
@@ -153,7 +154,7 @@ test("next action names the thing to do", async () => {
   const v = dayView(d, "claude", published, new Map());
   const a = nextAction(d, v, published)!;
   assert.match(a.label, /Open the lesson/);
-  assert.match(a.href, /^\/learn\/claude-code\//);
+  assert.match(a.href, /^\/learn\/[a-z-]+\//);
   assert.equal(nextAction(d, { ...v, next: null }, published), null);
 });
 

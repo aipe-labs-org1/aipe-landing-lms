@@ -5,12 +5,12 @@ type: "text"
 duration: "15–20 min"
 category: "launch"
 stack: "any"
-status: "draft"
+status: "ready"
 summary: "Monthly cost combines fixed commitments with metered usage. A free allowance can hide the cost of growth."
 objectives: ["Estimate pilot costs","Produce a cost calculator"]
-quiz: [{"q":"Which is stronger evidence for “Estimate pilot costs”?","options":["recalculating billable units per scenario","doubling every fixed charge"],"answer":0,"explain":"Monthly cost combines fixed commitments with metered usage. A free allowance can hide the cost of growth. Both scenarios include fixed charges and the next limiting quota is named."}]
-passScore: 1
-checklist: ["List hosting, database, storage and external services actually used. Record currency, price source and date.","For each service subtract the allowance from forecast units with a floor of zero. Multiply by the unit rate and add fixed fees.","Compare expected and double usage. Record the first quota likely to bind and choose a spending threshold.","Both scenarios include fixed charges and the next limiting quota is named"]
+quiz: [{"q":"Which is stronger evidence for “Estimate pilot costs”?","options":["recalculating billable units per scenario","doubling every fixed charge"],"answer":0,"explain":"Monthly cost combines fixed commitments with metered usage. A free allowance can hide the cost of growth. Both scenarios include fixed charges and the next limiting quota is named."},{"q":"What makes up monthly cost?","options":["Usage only","Fixed commitments plus metered usage","Fixed fees only"],"answer":1,"explain":"A free allowance can hide the cost of growth."},{"q":"Fixed fee 5, usage 120 units, 100 included, rate 0.1 per unit. What is the monthly cost?","options":["7","5","12","17"],"answer":0,"explain":"5 + max(0, 120 − 100) × 0.1 = 7."},{"q":"Why compare expected and double usage?","options":["To double the price","To avoid reading the invoice","To find the first quota likely to bind and set a spending threshold"],"answer":2,"explain":"Growth is where free allowances end."},{"q":"Pricing is unknown. What do you do?","options":["Use zero","Mark the estimate incomplete","Copy a competitor's price"],"answer":1,"explain":"Separate currencies and stepped pricing, and never guess a number."}]
+passScore: 0.8
+checklist: ["List hosting, database, storage and external services actually used. Record currency, price source and date.","For each service subtract the allowance from forecast units with a floor of zero. Multiply by the unit rate and add fixed fees. For an AI feature use requests or tokens as units.","Compare expected and double usage. Record the first quota likely to bind and choose a spending threshold.","Both scenarios include fixed charges and the next limiting quota is named"]
 github: false
 assets: [{"title":"Cost calculator","file":"day-12.csv","kind":"template"}]
 ---
@@ -31,13 +31,13 @@ Compare doubling every fixed charge with recalculating billable units per scenar
 
 1. List hosting, database, storage and external services actually used. Record currency, price source and date.
 
-2. For each service subtract the allowance from forecast units with a floor of zero. Multiply by the unit rate and add fixed fees.
+2. For each service subtract the allowance from forecast units with a floor of zero. Multiply by the unit rate and add fixed fees. For an AI feature use requests or tokens as units.
 
 3. Compare expected and double usage. Record the first quota likely to bind and choose a spending threshold.
 
 ## Ask Claude or Codex for help
 
-> Read my sanitised Product Context and relevant evidence. Work on “Estimate pilot costs” only. List hosting, database, storage and external services actually used. Record currency, price source and date. For each service subtract the allowance from forecast units with a floor of zero. Multiply by the unit rate and add fixed fees. Compare expected and double usage. Record the first quota likely to bind and choose a spending threshold. Return a proposed cost calculator with these fields — Service, Currency, Source and date, Fixed, Units, Included, Rate, Monthly, Double usage. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+> Read my sanitised Product Context and relevant evidence. Work on “Estimate pilot costs” only. List hosting, database, storage and external services actually used. Record currency, price source and date. For each service subtract the allowance from forecast units with a floor of zero. Multiply by the unit rate and add fixed fees. For an AI feature use requests or tokens as units. Compare expected and double usage. Record the first quota likely to bind and choose a spending threshold. Return a proposed cost calculator with these fields — Service, Currency, Source and date, Fixed, Units, Included, Rate, Monthly, Double usage, Limiting quota, Spend threshold. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
 
 ## Check your work
 
