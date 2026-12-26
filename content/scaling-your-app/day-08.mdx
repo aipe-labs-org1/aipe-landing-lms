@@ -1,0 +1,52 @@
+---
+title: "Plan recovery before release"
+day: 8
+type: "text"
+duration: "15–20 min"
+category: "deploy"
+stack: "any"
+status: "draft"
+summary: "Rolling back code may leave changed data behind. A safe release accounts for both application and data recovery."
+objectives: ["Plan recovery before release","Produce a recovery runbook"]
+quiz: [{"q":"Which is stronger evidence for “Plan recovery before release”?","options":["checking application and data separately","assuming code rollback restores data"],"answer":0,"explain":"Rolling back code may leave changed data behind. A safe release accounts for both application and data recovery. A safe rehearsal verifies the recovered state or the release remains blocked."}]
+passScore: 1
+checklist: ["Record the last working revision, environment names and conditions for stopping a release.","Identify a backup or export and rehearse recovery on a disposable copy. For static sites restore a prior build in preview.","Check a sample record or page after recovery. Document who can revert and how to verify success. Flag untested migrations.","A safe rehearsal verifies the recovered state or the release remains blocked"]
+github: false
+assets: [{"title":"Recovery runbook","file":"day-08.csv","kind":"template"}]
+---
+
+## Why this matters
+
+Rolling back code may leave changed data behind. A safe release accounts for both application and data recovery.
+
+Use your own app for **Deployment config and a rollback plan**. Start with your latest Product Context and the previous day’s evidence. Reuse work already completed today.
+
+## How to judge the result
+
+Compare assuming code rollback restores data with checking application and data separately. The second gives your reviewer a way to check the claim. If restoration is unavailable, keep data-changing releases out of the pilot until recovery is verified.
+
+<Section name="practical">
+
+## Apply it to your app
+
+1. Record the last working revision, environment names and conditions for stopping a release.
+
+2. Identify a backup or export and rehearse recovery on a disposable copy. For static sites restore a prior build in preview.
+
+3. Check a sample record or page after recovery. Document who can revert and how to verify success. Flag untested migrations.
+
+## Ask Claude or Codex for help
+
+> Read my sanitised Product Context and relevant evidence. Work on “Plan recovery before release” only. Record the last working revision, environment names and conditions for stopping a release. Identify a backup or export and rehearse recovery on a disposable copy. For static sites restore a prior build in preview. Check a sample record or page after recovery. Document who can revert and how to verify success. Flag untested migrations. Return a proposed recovery runbook with these fields — Trigger, Owner, Good revision, Config names, Backup location, Restore steps, Verification, Elapsed time. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+
+## Check your work
+
+> Review my recovery runbook against this standard — A safe rehearsal verifies the recovered state or the release remains blocked. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+
+## Submit
+
+Complete the downloadable worksheet. In the shared Day 8 GitHub update, include a redacted link or short result, the decision and any open issue. Keep private material outside public repositories.
+
+**Done when** — A safe rehearsal verifies the recovered state or the release remains blocked. If blocked, record the missing check and owner instead of marking it passed.
+
+</Section>
