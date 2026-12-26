@@ -31,6 +31,7 @@ export default async function PathDayPage({ params }: Props) {
   const next = path.days[n];
   const optional = d.optional.filter((id) => published.has(id));
   const lessonLinks = dayLessons(d, route.tool, published).required;
+  const pilot = lessonLinks.some((id) => /^(scaling|marketing)-your-app\//.test(id));
   const draftPreview = [...lessonLinks, ...optional].some((id) => published.get(id)?.draft);
 
   return (
@@ -71,7 +72,7 @@ export default async function PathDayPage({ params }: Props) {
             ))}
           </ul>
         )}
-        {lessonLinks.length > 0 && <p className="small dim" style={{ marginTop: 8 }}>The lesson and its quiz count toward the day. Videos and labs are optional.</p>}
+        {lessonLinks.length > 0 && <p className="small dim" style={{ marginTop: 8 }}>Required lessons and their quizzes count toward the day. Videos and labs are optional.</p>}
       </section>
 
       <section className="path-section checklist" id="tasks" aria-labelledby="tasks-h">
@@ -95,6 +96,13 @@ export default async function PathDayPage({ params }: Props) {
         <h2 id="evidence-h">3 · Show your work
           {v.evidence !== "none" && <span className={`pill ${v.evidence === "reviewed" ? "paid" : "accepted"}`} style={{ marginLeft: 10 }}>{v.evidence === "reviewed" ? "Reviewed by the team" : "Submitted"}</span>}
         </h2>
+        {pilot && (
+          <p className="small muted">
+            Use one shared update for engineering, scaling and marketing. Include observations and unresolved risks.
+            {n === 7 && " Build clinic — show the preview, test, access checks, timing, audience, offer and independent feedback. Record one change."}
+            {n === 14 && " Pilot review — demonstrate the live journey, recovery, monitoring, costs, conversion test and outreach. Record the release decision and 30-day plan."}
+          </p>
+        )}
         <EvidenceForm key={`${n}-${mine?.github?.data.submittedAt ?? "new"}`} day={n} fields={d.evidence.fields} saved={saved} status={v.evidence} reviewNote={review?.note} />
       </section>
 
