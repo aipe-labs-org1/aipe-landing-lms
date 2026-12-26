@@ -1,0 +1,52 @@
+---
+title: "Measure one journey"
+day: 1
+type: "text"
+duration: "15–20 min"
+category: "setup"
+stack: "any"
+status: "draft"
+summary: "A baseline gives a later change something fair to beat. A local measurement describes your device, not production capacity."
+objectives: ["Measure one journey","Produce a baseline worksheet"]
+quiz: [{"q":"Which is stronger evidence for “Measure one journey”?","options":["one fastest run","the median of comparable runs"],"answer":1,"explain":"A baseline gives a later change something fair to beat. A local measurement describes your device, not production capacity. Three comparable runs and a reproducible boundary."}]
+passScore: 1
+checklist: ["Choose one visible action and define its start and finish. If only a starter exists, time first usable render.","Run it three times with the same fixture and browser. Sort the timings and take the middle value.","Record the environment and one possible source of variation. Repeat on Day 11.","Three comparable runs and a reproducible boundary"]
+github: false
+assets: [{"title":"Baseline worksheet","file":"day-01.csv","kind":"template"}]
+---
+
+## Why this matters
+
+A baseline gives a later change something fair to beat. A local measurement describes your device, not production capacity.
+
+Use your own app for **Pick your agent and run your app**. Start with your app idea and local project. Reuse work already completed today.
+
+## How to judge the result
+
+Compare one fastest run with the median of comparable runs. The second gives your reviewer a way to check the claim. Mixing cold and warm starts distorts the comparison. Label the first run separately if necessary.
+
+<Section name="practical">
+
+## Apply it to your app
+
+1. Choose one visible action and define its start and finish. If only a starter exists, time first usable render.
+
+2. Run it three times with the same fixture and browser. Sort the timings and take the middle value.
+
+3. Record the environment and one possible source of variation. Repeat on Day 11.
+
+## Ask Claude or Codex for help
+
+> Read my sanitised Product Context and relevant evidence. Work on “Measure one journey” only. Choose one visible action and define its start and finish. If only a starter exists, time first usable render. Run it three times with the same fixture and browser. Sort the timings and take the middle value. Record the environment and one possible source of variation. Repeat on Day 11. Return a proposed baseline worksheet with these fields — Action, Start and finish, Environment, Run 1 ms, Run 2 ms, Run 3 ms, Median ms, Variation. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+
+## Check your work
+
+> Review my baseline worksheet against this standard — Three comparable runs and a reproducible boundary. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+
+## Submit
+
+Complete the downloadable worksheet. In the shared Day 1 GitHub update, include a redacted link or short result, the decision and any open issue. Keep private material outside public repositories.
+
+**Done when** — Three comparable runs and a reproducible boundary. If blocked, record the missing check and owner instead of marking it passed.
+
+</Section>
