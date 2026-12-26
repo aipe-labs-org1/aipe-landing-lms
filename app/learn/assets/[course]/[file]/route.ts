@@ -1,3 +1,4 @@
+import { isAdmin } from "@/lib/env";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { requireOnboardedMember } from "@/lib/auth";
@@ -7,6 +8,7 @@ import { getCourse } from "@/lib/content";
 // Lesson downloads (#39). Same gate as /learn. Only files listed in a lesson's `assets` are served,
 // so a crafted name or course can't reach anything else.
 const TYPES: Record<string, string> = {
+  ".csv": "text/csv; charset=utf-8",
   ".pdf": "application/pdf",
   ".md": "text/markdown; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
@@ -15,10 +17,11 @@ const TYPES: Record<string, string> = {
 };
 
 export async function GET(_req: Request, { params }: { params: Promise<{ course: string; file: string }> }) {
-  await requireOnboardedMember("/learn");
+  const member = await requireOnboardedMember("/learn");
+  const opts = { drafts: isAdmin(member.email) };
   const { course: slug, file } = await params;
-  const course = await getCourse(slug);
-  if (!course || !(await getLessonAssetsFor(course.slug)).has(file)) return new Response("Not found", { status: 404 });
+  const course = await getCourse(slug, opts);
+  if (!course || !(await getLessonAssetsFor(course.slug, opts)).has(file)) return new Response("Not found", { status: 404 });
   const data = await readFile(path.join(process.cwd(), "content", course.slug, "assets", file));
   return new Response(new Uint8Array(data), {
     headers: {
