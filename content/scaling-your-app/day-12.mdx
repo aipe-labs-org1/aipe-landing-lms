@@ -1,0 +1,52 @@
+---
+title: "Estimate pilot costs"
+day: 12
+type: "text"
+duration: "15–20 min"
+category: "launch"
+stack: "any"
+status: "draft"
+summary: "Monthly cost combines fixed commitments with metered usage. A free allowance can hide the cost of growth."
+objectives: ["Estimate pilot costs","Produce a cost calculator"]
+quiz: [{"q":"Which is stronger evidence for “Estimate pilot costs”?","options":["recalculating billable units per scenario","doubling every fixed charge"],"answer":0,"explain":"Monthly cost combines fixed commitments with metered usage. A free allowance can hide the cost of growth. Both scenarios include fixed charges and the next limiting quota is named."}]
+passScore: 1
+checklist: ["List hosting, database, storage and external services actually used. Record currency, price source and date.","For each service subtract the allowance from forecast units with a floor of zero. Multiply by the unit rate and add fixed fees.","Compare expected and double usage. Record the first quota likely to bind and choose a spending threshold.","Both scenarios include fixed charges and the next limiting quota is named"]
+github: false
+assets: [{"title":"Cost calculator","file":"day-12.csv","kind":"template"}]
+---
+
+## Why this matters
+
+Monthly cost combines fixed commitments with metered usage. A free allowance can hide the cost of growth.
+
+Use your own app for **A page that asks for the first users**. Start with your latest Product Context and the previous day’s evidence. Reuse work already completed today.
+
+## How to judge the result
+
+Compare doubling every fixed charge with recalculating billable units per scenario. The second gives your reviewer a way to check the claim. If pricing is unknown mark the estimate incomplete. Separate currencies and stepped pricing.
+
+<Section name="practical">
+
+## Apply it to your app
+
+1. List hosting, database, storage and external services actually used. Record currency, price source and date.
+
+2. For each service subtract the allowance from forecast units with a floor of zero. Multiply by the unit rate and add fixed fees.
+
+3. Compare expected and double usage. Record the first quota likely to bind and choose a spending threshold.
+
+## Ask Claude or Codex for help
+
+> Read my sanitised Product Context and relevant evidence. Work on “Estimate pilot costs” only. List hosting, database, storage and external services actually used. Record currency, price source and date. For each service subtract the allowance from forecast units with a floor of zero. Multiply by the unit rate and add fixed fees. Compare expected and double usage. Record the first quota likely to bind and choose a spending threshold. Return a proposed cost calculator with these fields — Service, Currency, Source and date, Fixed, Units, Included, Rate, Monthly, Double usage. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+
+## Check your work
+
+> Review my cost calculator against this standard — Both scenarios include fixed charges and the next limiting quota is named. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+
+## Submit
+
+Complete the downloadable worksheet. In the shared Day 12 GitHub update, include a redacted link or short result, the decision and any open issue. Keep private material outside public repositories.
+
+**Done when** — Both scenarios include fixed charges and the next limiting quota is named. If blocked, record the missing check and owner instead of marking it passed.
+
+</Section>
