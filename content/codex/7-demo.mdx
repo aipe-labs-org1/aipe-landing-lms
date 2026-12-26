@@ -1,18 +1,236 @@
 ---
-title: "Demo"
-status: draft
+title: "Demo: Ship One Feature, Provably (Codex)"
+day: 7
 type: text
+order: 1
+duration: "90–120 min"
+category: demo
+stack: any
+status: ready
+summary: "Use everything from Days 1–7 on your own product: one small feature, built and reviewed with Codex, proven by a check you can run, and shown in a 3-minute walkthrough with the pull requests that show the agent's work."
+objectives: ["Ship one small feature on your own product using Codex's AGENTS.md, skills, MCP, review roles, worktrees and CI","Prove each concept with an artifact in your repo and a check you can run","Give a 3-minute walkthrough that ends in an honest release decision"]
+quiz: [{"q":"What belongs in AGENTS.md, and what does not?","options":["Stable standards, commands and boundaries; never secrets or one-off requirements","Your API keys so Codex can test the app","The full history of every chat you had with Codex"],"answer":0,"explain":"AGENTS.md is durable guidance: scope, architecture, quality gates, security and Git rules. Secrets and one-off feature requests do not belong in it, and it is guidance, not an enforcement boundary."},{"q":"Why run the security review and the QA review as separate read-only roles?","options":["Codex can only run one prompt per session","It makes the report shorter","Each looks for different failures and neither can edit what it judges"],"answer":2,"explain":"Independent roles give independent evidence. Both say 'do not edit files', so a reviewer cannot quietly fix and then approve its own findings."},{"q":"Your CI workflow uses pull_request_target and write permissions. What is the problem?","options":["It runs the tests twice","GitHub does not support it","It can run untrusted pull request code with elevated access"],"answer":2,"explain":"Keep CI to `permissions: contents: read`, no secrets, and avoid pull_request_target for code from forks or untrusted branches."},{"q":"codex mcp list shows your docs server. Is that proof it works?","options":["No: you also need an actual tool call and the source it returned","Yes, a listed server is always connected","Yes, if the name is spelled correctly"],"answer":0,"explain":"A listed server alone does not prove connectivity. Ask a question that needs it, and record the source URL it cited."},{"q":"At the end of the demo your evidence is thin. Which release decision is acceptable?","options":["Proceed, because the demo went well","Hold, with the reason and the recheck date","Leave it blank until someone asks"],"answer":1,"explain":"Hold, restricted pilot and proceed are all valid decisions. A blank, or a proceed that the evidence does not support, is not."}]
+passScore: 0.8
+checklist: ["Unpack the demo kit into your repo and run the checker once to see it red","AGENTS.md has all six sections with real commands and boundaries","The verify-demo skill runs and reports gates with exit statuses","A docs MCP server is connected, used once, and its source URL is recorded","The security and QA roles each reviewed the diff read-only, and you triaged every finding","One small feature is built in a worktree and its test in another, merged with --no-ff, with CI in place","The new page or route was checked with curl and the status codes are recorded","node scripts/demo-verify.mjs --run --online shows no FAIL, and docs/demo/PROGRESS.md has a release decision and your pull request list","You timed the walkthrough at 3 minutes or less and posted what you shipped in #daily-ships"]
+assets: [{"title":"Codex demo kit (zip)","file":"codex-demo-kit.zip","kind":"template","description":"AGENTS.md template, the verify-demo skill, security and QA reviewer roles, a read-only CI workflow, docs/demo templates and the demo-verify check"}]
 ---
 
-<Note title="Lesson in progress">
-The full lesson for this day is being written. The build task below is final, so you can start on it now.
+## What you are building today
+
+You have spent seven days learning the parts of Codex. Today you use all of them together, on **your own product**, and prove it.
+
+The goal is one small feature, a few dozen lines that a user can see on your live or preview URL. You will:
+
+1. give Codex durable instructions and boundaries in `AGENTS.md` (Days 1 and 2),
+2. add a reusable skill that verifies your work (Day 3),
+3. connect the official docs MCP, and check your new page or route with real HTTP requests (Day 4),
+4. run independent **security** and **QA** reviews with read-only roles and triage them (Day 5),
+5. build the feature and its test **in parallel in two worktrees**, merge them, and put CI behind them (Day 6),
+6. audit the result like a release lead and make a release decision (Day 7),
+7. explain all of it in a **3-minute walkthrough** that shows the pull requests where the agent worked.
+
+You cannot fake this one. Every step leaves something in your repo, and `node scripts/demo-verify.mjs` checks it.
+
+## What each day contributes
+
+| Course day | Concept | What lands in your repo | How it is proven |
+| --- | --- | --- | --- |
+| 1 | Sandbox, approvals, prompt loop | A clean branch and a diff you reviewed | `git` history, checker |
+| 2 | Context engineering | `AGENTS.md` with Scope, Architecture, Working agreement, Quality gates, Security and Git | Checker, plus a fresh session quoting your gates |
+| 3 | Skills | `.agents/skills/verify-demo/SKILL.md` | Checker, plus `$verify-demo` |
+| 4 | MCP, routes, tool safety | A connected docs server; status codes for your new page or route | `codex mcp list`, evidence lines (ATTESTED) |
+| 5 | Delegation and reviews | `docs/agent-roles/security-reviewer.md`, `qa-reviewer.md`, `docs/demo/review.md` | Checker reads the roles and the triaged report |
+| 6 | Worktrees, CI, testing | Two merged branches and `.github/workflows/ci.yml` | Checker reads the git history and the workflow |
+| 7 | Capstone, audit, playbook | `docs/demo/PROGRESS.md` with a release decision and your PR list | Checker, with `--run` and `--online` |
+
+<Note title="Use your own product">
+Pick a feature from your real backlog: an empty state, a validation message, a share button, a small settings option. Aim for under 60 lines of change that a user can see. Codex works the same on any stack. Where the lesson says `npm`, use your own commands.
 </Note>
 
-<BuildTask>
-3-min walkthrough: live feature + PR list showing agent work.
-</BuildTask>
+## How a good demo is judged
+
+You will give the walkthrough in the build clinic and on Day 14. Reviewers use the same rubric as the rest of the cohort: working journey, development evidence, safety, speed, audience, offer and feedback. A demo passes when each row is **verified**, not when it looks good. Pending evidence is fine if you say so and book a recheck. A release candidate is not automatically production-ready, and a local-only milestone is a valid result.
+
+<Section name="practical">
+
+## Before you start
+
+You need your product repo with git history, a working `npm test` (or the equivalent), Codex installed and signed in, and a GitHub remote. Budget **90–120 minutes**. Stages 0–3 take about 40 minutes; the feature, reviews and audit take the rest.
+
+On Windows, use WSL for the shell commands.
+
+## Stage 0 · Unpack the kit and see it red (10 min)
+
+Download **Codex demo kit (zip)** from this lesson, then from your repo root:
+
+```bash
+unzip ~/Downloads/codex-demo-kit.zip -d /tmp/demo-kit
+cp -Rn /tmp/demo-kit/demo-kit/. .
+[ -e AGENTS.md ] && echo "Keep your AGENTS.md and compare it to AGENTS.md.template" || mv AGENTS.md.template AGENTS.md
+git switch -c feature/demo
+node scripts/demo-verify.mjs
+```
+
+`cp -Rn` never overwrites a file you already have. **Checkpoint:** the checker prints several `✗ FAIL` lines, each with a fix. That is correct. Do not fill templates with made-up text to turn it green: the checker looks for placeholders and for real evidence.
+
+*If `unzip` is missing:* extract the zip with your file manager and copy the `demo-kit` contents into your repo root.
+
+## Stage 1 · Durable instructions (10 min, Days 1 and 2)
+
+Open `AGENTS.md` and replace every `<fill: …>` with real values from your repo. If you wrote one on Day 2, make sure it still has the six sections **Scope, Architecture, Working agreement, Quality gates, Security and safety, Git**, real commands, and at least one "never" or "ask before" boundary. Keep it under 150 lines. It is guidance, not a lock: IAM, CI and your own review stay necessary.
+
+Start Codex in the repo (a **fresh** session) and ask:
+
+```txt
+Without editing anything: which commands are the quality gates in this repo, and what must you ask me before doing? Quote AGENTS.md.
+```
+
+**Checkpoint:** it quotes your file. If it guesses, the file is unclear. Fix it and ask again.
+
+## Stage 2 · The skill (10 min, Day 3)
+
+The kit ships `.agents/skills/verify-demo/SKILL.md`. Read it: a narrow trigger in the `description`, concrete steps, an output format and stop conditions. Restart or refresh Codex if the skill is not listed, then:
+
+```txt
+Use $verify-demo to verify the current branch. First identify the skill path and the configured scripts. Run only permitted checks, report the actual exit status of each, and distinguish manual checks from executed checks. Do not modify files.
+```
+
+**Checkpoint:** a **Gate | Command | Exit | Note** table. A script you do not have must say "not configured", and one you did not run must say "not run". If the skill is not recognised, reference its file explicitly and record that as a manual workflow, not successful discovery.
+
+## Stage 3 · Tools: docs MCP and a real HTTP check (15 min, Day 4)
+
+In your terminal:
+
+```bash
+codex mcp add openaiDeveloperDocs --url https://developers.openai.com/mcp
+codex mcp list
+```
+
+If the server already exists, inspect it instead of adding it twice. Then, in Codex:
+
+```txt
+List the available MCP tools and identify the official OpenAI developer docs server. Use only its documentation retrieval to explain when to use a skill versus MCP. Cite the source URLs and separate retrieved facts from assumptions. Do not edit files or send repository contents anywhere.
+```
+
+**Checkpoint:** the server is listed **and** the answer cites a URL. A listed server alone does not prove it works. Open `docs/demo/evidence.md`, tick the MCP line and fill it in with the server, what it returned and the URL. No secrets. If it cannot connect, use the official docs by hand and record the blocker honestly instead of ticking the line.
+
+You will do the HTTP check in Stage 6, once the feature exists.
+
+## Stage 4 · Plan the feature (10 min, Days 1 and 2)
+
+```txt
+I want to add this to my product: <describe the feature in one sentence>.
+Read AGENTS.md. Write 3 acceptance criteria a stranger could check in a browser or with curl, and list the files you expect to change.
+Split the work into two independent parts: (A) the feature code, (B) a test that checks the acceptance criteria.
+Do not edit anything yet.
+```
+
+**Checkpoint:** three checkable criteria and two parts that do not need each other's code to start. If they depend on each other, narrow the feature.
+
+## Stage 5 · Build in parallel and merge (30–40 min, Day 6)
+
+Start from a **clean** baseline (`git status --short` prints nothing, and your intended work is committed). Then:
+
+```bash
+BASE=$(git rev-parse HEAD)
+git worktree add -b feature/demo-ui ../demo-feature "$BASE"
+git worktree add -b test/demo-checks ../demo-tests "$BASE"
+git worktree list
+```
+
+Open each folder in its own Codex session. A worktree is a fresh checkout, so run `npm ci` (or your install command) in each, and never copy `node_modules` between them. In `../demo-feature` paste part **A** (build the feature, small change, no tests). In `../demo-tests` paste part **B** (write a test for the acceptance criteria, using the existing runner and synthetic data).
+
+**Checkpoint 1, in the tests worktree:** run the test. It should **fail**, because the feature is not in that branch. A test that cannot fail proves nothing. Commit it when it fails for the right reason, and commit the feature in the other worktree.
+
+Back in your main checkout:
+
+```bash
+git merge --no-ff feature/demo-ui -m "Merge feature: <name>"
+git merge --no-ff test/demo-checks -m "Merge tests: <name>"
+npm test
+```
+
+`--no-ff` keeps a visible merge commit for each branch, which is what the checker reads. **Checkpoint 2:** the test now **passes**. Red before, green after.
+
+*If the merge conflicts:* ask Codex to explain what each branch changed and why before you choose. Do not discard either side blindly.
+
+Now add CI. The kit includes `.github/workflows/ci.yml`: read-only permissions, `npm ci`, lint, test and build, no secrets, no `pull_request_target`. Match the Node version and scripts to your project, commit it, and open a pull request for `feature/demo`. A workflow file in the repo is not proof of a green run: wait for the run on the pull request and note its result.
+
+## Stage 6 · Check the new page or route with curl (10 min, Day 4)
+
+Start your app locally (or use the preview URL) and call what you built, **both the success path and one failure path**:
+
+```bash
+curl -i http://localhost:3000/<your-route>
+curl -i -X POST http://localhost:3000/<your-route> -H 'content-type: application/json' -d '{}'
+```
+
+You should see the success status from your acceptance criteria and a safe, useful error for bad input (a 400-class status with no stack trace or internal detail). Record the URL and the status codes in the **Route check** line of `docs/demo/evidence.md`. If your feature is a pure UI change with no route, curl the page and record what you saw in the browser too.
+
+## Stage 7 · Independent reviews (20 min, Day 5)
+
+Run the two roles as **separate** sessions, each read-only:
+
+```txt
+Act as the security reviewer described in docs/agent-roles/security-reviewer.md. Review the diff between main and this branch. Do not edit files. For each finding give ID, severity, confidence, file:line, evidence, impact and how to retest. Say what you did not cover.
+```
+
+```txt
+Act as the QA reviewer described in docs/agent-roles/qa-reviewer.md. Review the diff between main and this branch against my acceptance criteria. Give a requirement-to-test table, missing cases, and manual steps. Do not edit files.
+```
+
+Paste both reports into `docs/demo/review.md` (replace the placeholder row). For every finding write your own triage: **fixed**, **accepted** (and why) or **deferred** (and when). Fix the highest-severity one, rerun the tests and commit.
+
+**Checkpoint:** every finding has a triage, and each cites a file. As the engineering lead, you decide. The reviewers advise.
+
+## Stage 8 · Audit, gates and your decision (15 min, Day 7)
+
+Run an independent audit as a release lead:
+
+```txt
+Act as an engineering lead conducting a release readiness audit. Inspect AGENTS.md, package.json, the route handlers or pages, the skill, tests, CI and README. Do not edit. Produce: a requirement-to-test traceability table, security issues ranked by risk with evidence, operational gaps, release blockers versus follow-ups. Cite exact files and distinguish observed from assumed facts.
+```
+
+Then ask for the handoff and save it in `docs/demo/PROGRESS.md`:
+
+```txt
+Produce a release-candidate handoff with: summary of user-visible features; the exact quality checks executed and their outcomes; commit references; unresolved bugs; security and data limitations; deployment prerequisites; rollback plan; the next 10 tasks. Do not claim unperformed steps were completed.
+```
+
+Edit it into the kit's sections (Done, Next, Risks), add your pull request list link, and write **one release decision**: `hold`, `restricted pilot` or `proceed`, for a named audience, with the one thing that would make you pause. Then run the check:
+
+```bash
+git status --short
+node scripts/demo-verify.mjs --run --online
+```
+
+**Checkpoint:** no `✗ FAIL` lines. `~ ATTESTED` lines are fine, but you must be able to show them live. If you disagree with a check, say so under Risks instead of deleting it.
+
+## Stage 9 · The 3-minute walkthrough (15 min)
+
+Fill `docs/demo/walkthrough.md` and read it aloud with a timer. The structure is fixed so everyone's demo can be compared:
+
+| Time | Part | What the audience must see |
+| --- | --- | --- |
+| 0:00 | Who and what | The user, the problem in one sentence |
+| 0:20 | Live | The feature on your URL, click by click, ending on the user's outcome |
+| 1:30 | How it was built | `AGENTS.md`, `$verify-demo`, the review finding you fixed, and **your pull request list** |
+| 2:10 | Proof | `node scripts/demo-verify.mjs --run` on screen, read honestly |
+| 2:40 | Decision | Hold, restricted pilot or proceed; for whom; what would make you pause |
+
+Say "I decided" for your choices and "Codex did" for the agent's work. Never describe a step you did not run.
+
+## Submit
+
+- Commit everything on `feature/demo`, push, and make sure your pull request list is linked in `docs/demo/PROGRESS.md`.
+- In today's shared GitHub update, paste the checker's summary line, your release decision and the walkthrough URL.
+- Post what you shipped in **#daily-ships**.
 
 <DoneWhen>
-- 3-min walkthrough: live feature + PR list showing agent work
+- The checker shows no FAIL and you can show every ATTESTED line live
+- One real feature is merged from two worktrees, reviewed by two read-only roles and triaged
+- Your walkthrough runs 3 minutes or less, shows your pull requests, and ends in an honest decision
 - You posted what you shipped today in #daily-ships
 </DoneWhen>
+
+</Section>

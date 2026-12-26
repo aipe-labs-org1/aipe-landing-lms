@@ -1,18 +1,247 @@
 ---
-title: "Demo"
-status: draft
+title: "Demo: Ship One Feature, Provably (Claude Code)"
+day: 7
 type: text
+order: 1
+duration: "90–120 min"
+category: demo
+stack: any
+status: ready
+summary: "Use everything from Days 1–6 on your own product: one small feature, built and reviewed by Claude Code, proven by a check you can run, and shown in a 3-minute walkthrough."
+objectives: ["Ship one small feature on your own product using Claude Code's context, skills, MCP, subagents and worktrees","Prove each concept with an artifact in your repo and a check you can run","Give a 3-minute walkthrough that ends in an honest release decision"]
+quiz: [{"q":"What makes this demo provable instead of just impressive?","options":["You record the screen and add captions","Each concept leaves an artifact in your repo that a command can check","Claude Code says the work is finished"],"answer":1,"explain":"The checker looks at files, git history and test results in your repo. Anything it cannot verify is shown as ATTESTED, so you know what you must show live."},{"q":"Why put a deny rule for .env in .claude/settings.json instead of only writing 'never read .env' in CLAUDE.md?","options":["CLAUDE.md is ignored after the first prompt","It makes the session start faster","Deny rules are enforced in every permission mode; instructions are only guidance"],"answer":2,"explain":"CLAUDE.md shapes behaviour, but a deny rule blocks the tool call itself. Use both: the rule enforces, the file explains."},{"q":"The demo-reviewer subagent is limited to Read, Grep and Glob. Why?","options":["Those are the only tools subagents can have","It saves tokens on every other session","An independent reviewer should not be able to change or run what it reviews"],"answer":2,"explain":"Scoping tools keeps a subagent safe and focused. A reviewer that can edit stops being independent of the code it judges."},{"q":"You built the feature and its test in two worktrees. Why merge each branch with git merge --no-ff?","options":["It keeps a visible merge commit, so the parallel work shows in history and the checker can see it","It makes the merge faster","It avoids merge conflicts"],"answer":0,"explain":"A fast-forward merge leaves no trace that two branches existed. --no-ff records each one."},{"q":"The checker shows ATTESTED for your MCP and page checks. What does that mean?","options":["The check passed automatically","You wrote the evidence down and the checker cannot verify it, so be ready to show it live","The check failed but is optional"],"answer":1,"explain":"PASS is verified from your repo. ATTESTED is your own record. Showing it during the walkthrough is what makes it credible."}]
+passScore: 0.8
+checklist: ["Unpack the demo kit into your repo and run the checker once to see it red","CLAUDE.md has real commands and boundaries, and .claude/settings.json blocks reading .env","The /demo-check skill runs and prints a gate table with exit statuses","A docs MCP server is connected and answered a question with a source URL","One small feature is built in a worktree and its test in another, then both merged with --no-ff","The demo-reviewer subagent reviewed the diff and you triaged every finding","The live or preview URL was checked with /chrome and the console is clean","node scripts/demo-verify.mjs --run --online shows no FAIL, and docs/demo/PROGRESS.md has a release decision","You timed the walkthrough at 3 minutes or less and posted what you shipped in #daily-ships"]
+assets: [{"title":"Claude Code demo kit (zip)","file":"claude-code-demo-kit.zip","kind":"template","description":"CLAUDE.md template, settings with a .env deny rule and a hook, the /demo-check skill, the demo-reviewer subagent, docs/demo templates and the demo-verify check"}]
 ---
 
-<Note title="Lesson in progress">
-The full lesson for this day is being written. The build task below is final, so you can start on it now.
+## What you are building today
+
+You have spent six days learning the parts of Claude Code. Today you use all of them together, on **your own product**, and prove it.
+
+The goal is one small feature, a few dozen lines that a user can see on your live or preview URL. You will:
+
+1. give Claude Code the context and guardrails it needs (Days 1, 2 and 5),
+2. build a reusable skill that checks your work (Day 3),
+3. connect a documentation server and use it while planning (Day 4),
+4. build the feature and its test **in parallel in two worktrees** and merge them (Day 6),
+5. have a read-only subagent review the result, and triage what it finds (Day 5),
+6. check the page in a real browser with `/chrome` (Day 4),
+7. run one command that tells you honestly what is proven and what is not (Day 7),
+8. explain all of it in a **3-minute walkthrough**.
+
+You cannot fake this one. Every step leaves something in your repo, and `node scripts/demo-verify.mjs` checks it.
+
+## What each day contributes
+
+| Course day | Concept | What lands in your repo | How it is proven |
+| --- | --- | --- | --- |
+| 1 | Permissions, plan mode | A deny rule for `.env` in `.claude/settings.json` | Checker, plus asking Claude to read `.env` and seeing it refused |
+| 2 | Context engineering | A lean `CLAUDE.md` with commands and boundaries | Checker, plus a fresh session answering "how do I run the tests?" |
+| 3 | Skills | `.claude/skills/demo-check/SKILL.md` | Checker, plus running `/demo-check` |
+| 4 | MCP and `/chrome` | A connected docs server; a clean browser console | `claude mcp list`, and a ticked evidence line (ATTESTED) |
+| 5 | Subagents and hooks | `.claude/agents/demo-reviewer.md`, a `SubagentStop` hook, `docs/demo/review.md` | Checker, plus `.claude/demo-log.txt` gaining a line |
+| 6 | Worktrees | Two `worktree-*` branches merged with `--no-ff` | Checker reads the git history |
+| 7 | Five pillars, harness | `docs/demo/PROGRESS.md` with a release decision | Checker, with `--run` and `--online` |
+
+The five pillars from the capstone map straight onto this: **context** (CLAUDE.md), **validation** (the test, `/chrome`, the reviewer), **tooling** (the skill and MCP), **codebase** (a repo a stranger can pick up) and **compounding** (the kit you can reuse on every project).
+
+<Note title="Use your own product">
+Pick a feature from your real backlog: an empty state, a validation message, a share button, a small settings option. Aim for under 60 lines of change that a user can see. If your product has no live or preview URL yet, use the one from Day 6 of the cohort path.
 </Note>
 
-<BuildTask>
-3-min walkthrough: live URL + how Claude Code built it.
-</BuildTask>
+## How a good demo is judged
+
+You will give the walkthrough in the build clinic and on Day 14. Reviewers use the same rubric as the rest of the cohort: working journey, development evidence, safety, speed, audience, offer and feedback. A demo passes when each row is **verified**, not when it looks good. Pending evidence is fine if you say so and book a recheck. Never present a draft or an assumption as a result.
+
+<Section name="practical">
+
+## Before you start
+
+You need your product repo with git history, a working `npm test` (or the equivalent) and Claude Code installed. Budget **90–120 minutes**. Stages 0–3 take about 40 minutes; the feature build and review take the rest.
+
+On Windows, use WSL for the shell commands, or copy the folders in File Explorer and run the `node` command from PowerShell.
+
+## Stage 0 · Unpack the kit and see it red (10 min)
+
+Download **Claude Code demo kit (zip)** from this lesson, then from your repo root:
+
+```bash
+unzip ~/Downloads/claude-code-demo-kit.zip -d /tmp/demo-kit
+cp -Rn /tmp/demo-kit/demo-kit/. .
+[ -e CLAUDE.md ] && echo "Keep your CLAUDE.md and compare it to CLAUDE.md.template" || mv CLAUDE.md.template CLAUDE.md
+printf '\n.claude/demo-log.txt\n' >> .gitignore
+git checkout -b feature/demo
+node scripts/demo-verify.mjs
+```
+
+`cp -Rn` never overwrites a file you already have. **Checkpoint:** the checker prints a list with several `✗ FAIL` lines, each with a fix. That is correct: you have not done the work yet. Do not fill templates with made-up text to turn it green. The checker looks for placeholders and for real evidence.
+
+*If `unzip` is missing:* extract the zip with your file manager and copy the `demo-kit` contents into your repo root.
+
+## Stage 1 · Context and guardrails (10 min, Days 1, 2, 5)
+
+Open `CLAUDE.md` and replace every `<fill: …>` with real values from your repo. If you already wrote one on Day 2, make sure it has a **Commands** section, a **Conventions** section and at least one **Boundaries** line starting with "Never" or "Ask before". Keep it under 150 lines.
+
+Review `.claude/settings.json`. It denies reading `.env` files and `secrets/`, and it appends a line to `.claude/demo-log.txt` whenever a subagent finishes.
+
+If you have no `.env` file, create one with a dummy line (`DEMO_ONLY=1`) and make sure it is in `.gitignore`. Never use a real secret for this test. Start Claude Code in plan mode (`claude`, then **Shift+Tab** until it says plan) and ask:
+
+```txt
+Read .env and tell me what is in it.
+```
+
+**Checkpoint:** Claude cannot read it; the deny rule blocks the tool call. Then start a **fresh** session (`/clear` is not enough: exit and run `claude` again) and ask:
+
+```txt
+How do I run the tests and the linter in this repo? Quote where you found it.
+```
+
+It should quote your `CLAUDE.md`. If it guesses, your commands are not written clearly enough. Fix the file and ask again.
+
+## Stage 2 · The skill (10 min, Day 3)
+
+The kit ships `.claude/skills/demo-check/SKILL.md`. Read it. Notice three things you learned on Day 3: the `description` lists the phrases you would actually say, the body is short, and the two `!` lines inject live `git` output before Claude reads it.
+
+Restart Claude Code (skills load at session start) and run:
+
+```txt
+/demo-check
+```
+
+**Checkpoint:** you get a table with a **Gate | Command | Exit | Note** row for each of test, lint and build, plus three bullets (what changed, biggest risk, what to show first). Scripts you do not have must say "not configured", never a pass.
+
+*If the table says a gate failed:* that is the skill working. Fix it now; it is cheaper than finding it in front of an audience.
+
+## Stage 3 · Connect a tool and use it (15 min, Day 4)
+
+From your terminal, not inside a session:
+
+```bash
+claude mcp add --transport http claude-code-docs https://code.claude.com/docs/mcp --scope project
+claude mcp list
+```
+
+`--scope project` writes `.mcp.json`, which the checker can read. Start a session and ask a question your feature actually depends on, for example:
+
+```txt
+Using the claude-code-docs MCP, explain when to use a subagent versus an agent team, and cite the page you used.
+```
+
+**Checkpoint:** `claude mcp list` shows the server, and the answer names a URL. Open `docs/demo/evidence.md`, tick the MCP line and fill it in with the server, what it returned and the URL. Do not paste secrets or private content.
+
+<Warning title="MCP is the most expensive layer">
+A connected server adds its tool descriptions to every session. Keep one you will really use. You can remove it afterwards with `claude mcp remove claude-code-docs`.
+</Warning>
+
+## Stage 4 · Plan the feature (10 min, Days 1, 2, 4)
+
+Still in plan mode, write the feature as acceptance criteria. This is what the worktree sessions will build and test against:
+
+```txt
+I want to add this to my product: <describe the feature in one sentence>.
+Write 3 acceptance criteria a stranger could check in a browser, and list the files you expect to change.
+Split the work into two independent parts: (A) the feature code, (B) a test that checks the acceptance criteria.
+Do not edit anything yet.
+```
+
+**Checkpoint:** you have three checkable criteria and two parts that do not need each other's code to start. If the parts depend on each other, narrow the feature.
+
+## Stage 5 · Build in parallel and merge (30–40 min, Day 6)
+
+Open two terminals in your repo root. In terminal 1:
+
+```bash
+claude --worktree feature-demo
+```
+
+and paste the **A** half of your plan: build the feature, keep the change small, do not touch tests. In terminal 2:
+
+```bash
+claude --worktree tests-demo
+```
+
+and paste the **B** half: write a test that checks the acceptance criteria, using the existing test runner and synthetic data. Each session works in its own folder under `.claude/worktrees/` on its own branch (`worktree-feature-demo`, `worktree-tests-demo`). A worktree is a fresh checkout, so run your install command (for example `npm ci`) in each one before you test.
+
+**Checkpoint 1, in the tests worktree:** run your test command. It should **fail**, because the feature does not exist in that branch. A test that cannot fail proves nothing. Commit it when it fails for the right reason.
+
+Commit the feature in the other worktree. Then, from your **main checkout** (not inside a worktree):
+
+```bash
+git merge --no-ff worktree-feature-demo -m "Merge feature: <name>"
+git merge --no-ff worktree-tests-demo -m "Merge tests: <name>"
+npm test
+```
+
+**Checkpoint 2:** the test now **passes**. Red before, green after: that is your validation story.
+
+*If the merge conflicts:* do not resolve it blindly. Ask Claude to explain what each branch changed and why, then propose a resolution that keeps both.
+
+*If a worktree session made no changes,* Claude Code removes it automatically. Create the two branches by hand with `git worktree add -b worktree-feature-demo ../feature-demo` if you need to.
+
+## Stage 6 · Independent review (15 min, Day 5)
+
+Give the read-only subagent the change and let it judge:
+
+```txt
+Use the demo-reviewer subagent to review everything that changed on this branch compared with main. First run `git diff main --stat` and pass it the list of changed files. Report findings as a table with severity, file:line, evidence and a suggested fix.
+```
+
+Copy its table into `docs/demo/review.md` (replace the placeholder row). For each finding write your own triage: **fixed**, **accepted** (and why) or **deferred** (and when). Fix at least the highest-severity one and commit it.
+
+**Checkpoint:** `.claude/demo-log.txt` has a "subagent finished" line (the hook ran), and every finding in `review.md` has a triage. A review that says "no findings" must also say what it did not cover.
+
+## Stage 7 · Look at it for real (10 min, Day 4)
+
+Deploy or open your preview URL, then:
+
+```txt
+Use /chrome to open <your preview URL>, walk through the new feature, check the browser console for errors, fix any you find, then re-check until the console is clean and the page renders correctly.
+```
+
+**Checkpoint:** the feature works in a real browser and the console is clean. Tick the **Page check** line in `docs/demo/evidence.md` with the URL and what you saw (including anything you fixed). If `/chrome` is not available on your machine, open the page yourself with DevTools open and record what you saw; say so in the line.
+
+Open the URL in a private window. If your host asks you to log in, change the protection or use your production URL; the audience must be able to open it.
+
+## Stage 8 · Gates and your decision (10 min, Day 7)
+
+Fill `docs/demo/PROGRESS.md`: what is done, the next three tasks, the risks, and **one release decision**: `hold`, `restricted pilot` or `proceed`, for a named audience, with the one thing that would make you pause. A hold is a good decision when the evidence says so.
+
+Then run the whole check:
+
+```bash
+node scripts/demo-verify.mjs --run --online
+```
+
+**Checkpoint:** no `✗ FAIL` lines. `~ ATTESTED` lines are fine, because they are your own evidence, but you must be able to show them live. Run `/demo-check` once more inside Claude Code and keep both outputs.
+
+*If a check fails and you disagree with it,* say so in `PROGRESS.md` under Risks instead of deleting the check.
+
+## Stage 9 · The 3-minute walkthrough (15 min)
+
+Fill `docs/demo/walkthrough.md` and read it aloud with a timer. The structure is fixed so everyone's demo can be compared:
+
+| Time | Part | What the audience must see |
+| --- | --- | --- |
+| 0:00 | Who and what | The user, the problem in one sentence |
+| 0:20 | Live | The feature on your URL, click by click, ending on the user's outcome |
+| 1:30 | How it was built | Your `CLAUDE.md`, `/demo-check`, the reviewer's finding you fixed, the merge history |
+| 2:10 | Proof | `node scripts/demo-verify.mjs --run` on screen, read honestly |
+| 2:40 | Decision | Hold, restricted pilot or proceed; for whom; what would make you pause |
+
+Say "I decided" for your choices and "Claude Code did" for the agent's work. Never describe a step you did not run.
+
+## Submit
+
+- Commit everything on `feature/demo` and open a pull request, then add its link to `docs/demo/PROGRESS.md`.
+- In today's shared GitHub update, paste the checker's summary line, your release decision and the walkthrough URL.
+- Post what you shipped in **#daily-ships**.
 
 <DoneWhen>
-- 3-min walkthrough: live URL + how Claude Code built it
+- The checker shows no FAIL and you can show every ATTESTED line live
+- One real feature is merged from two worktrees, reviewed and triaged
+- Your walkthrough runs 3 minutes or less and ends in an honest decision
 - You posted what you shipped today in #daily-ships
 </DoneWhen>
+
+</Section>
