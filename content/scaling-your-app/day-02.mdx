@@ -1,0 +1,52 @@
+---
+title: "Follow the data"
+day: 2
+type: "text"
+duration: "15–20 min"
+category: "build"
+stack: "any"
+status: "draft"
+summary: "A field can leave the app through logs or analytics even when you never save it in a database. Collect only what the journey needs."
+objectives: ["Follow the data","Produce a data inventory"]
+quiz: [{"q":"Which is stronger evidence for “Follow the data”?","options":["a trace including external services","a list of database tables"],"answer":0,"explain":"A field can leave the app through logs or analytics even when you never save it in a database. Collect only what the journey needs. Every destination has a purpose and a responsible owner."}]
+passScore: 1
+checklist: ["Use fictional input to trace one action from screen to service and storage. Include third parties.","Mark the purpose, reader and deletion point for each field. For a static page trace the hosting request.","Remove one unnecessary field from the plan or justify every retained field. Link a follow-up issue for any unknown.","Every destination has a purpose and a responsible owner"]
+github: false
+assets: [{"title":"Data inventory","file":"day-02.csv","kind":"template"}]
+---
+
+## Why this matters
+
+A field can leave the app through logs or analytics even when you never save it in a database. Collect only what the journey needs.
+
+Use your own app for **One user, one journey, a set of issues**. Start with your latest Product Context and the previous day’s evidence. Reuse work already completed today.
+
+## How to judge the result
+
+Compare a list of database tables with a trace including external services. The second gives your reviewer a way to check the claim. If a provider setting is unclear, mark it unknown and assign verification before real data enters.
+
+<Section name="practical">
+
+## Apply it to your app
+
+1. Use fictional input to trace one action from screen to service and storage. Include third parties.
+
+2. Mark the purpose, reader and deletion point for each field. For a static page trace the hosting request.
+
+3. Remove one unnecessary field from the plan or justify every retained field. Link a follow-up issue for any unknown.
+
+## Ask Claude or Codex for help
+
+> Read my sanitised Product Context and relevant evidence. Work on “Follow the data” only. Use fictional input to trace one action from screen to service and storage. Include third parties. Mark the purpose, reader and deletion point for each field. For a static page trace the hosting request. Remove one unnecessary field from the plan or justify every retained field. Link a follow-up issue for any unknown. Return a proposed data inventory with these fields — Field, Source, Destination, Reader, Purpose, Retention, Decision. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+
+## Check your work
+
+> Review my data inventory against this standard — Every destination has a purpose and a responsible owner. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+
+## Submit
+
+Complete the downloadable worksheet. In the shared Day 2 GitHub update, include a redacted link or short result, the decision and any open issue. Keep private material outside public repositories.
+
+**Done when** — Every destination has a purpose and a responsible owner. If blocked, record the missing check and owner instead of marking it passed.
+
+</Section>

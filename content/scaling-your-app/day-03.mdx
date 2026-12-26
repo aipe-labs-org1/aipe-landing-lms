@@ -1,0 +1,52 @@
+---
+title: "Set agent boundaries"
+day: 3
+type: "text"
+duration: "15–20 min"
+category: "build"
+stack: "any"
+status: "draft"
+summary: "A coding assistant inherits the permissions of its tools. Small changes are easier to inspect and reverse."
+objectives: ["Set agent boundaries","Produce a agent review card"]
+quiz: [{"q":"Which is stronger evidence for “Set agent boundaries”?","options":["an unrestricted implementation request","a scoped plan with review points"],"answer":1,"explain":"A coding assistant inherits the permissions of its tools. Small changes are easier to inspect and reverse. The plan stays within scope and names a verification command."}]
+passScore: 1
+checklist: ["Open your repository instructions. Identify one permitted task and protected areas such as live configuration and user records.","Add instructions for allowed paths, local checks and actions requiring approval. Require a plan before edits.","Ask for a read-only plan for your first issue. Compare proposed files and commands against those boundaries.","The plan stays within scope and names a verification command"]
+github: false
+assets: [{"title":"Agent review card","file":"day-03.csv","kind":"template"}]
+---
+
+## Why this matters
+
+A coding assistant inherits the permissions of its tools. Small changes are easier to inspect and reverse.
+
+Use your own app for **Repository instructions and your first issue**. Start with your latest Product Context and the previous day’s evidence. Reuse work already completed today.
+
+## How to judge the result
+
+Compare an unrestricted implementation request with a scoped plan with review points. The second gives your reviewer a way to check the claim. If the plan needs production access, replace the dependency with a fixture and rerun the review.
+
+<Section name="practical">
+
+## Apply it to your app
+
+1. Open your repository instructions. Identify one permitted task and protected areas such as live configuration and user records.
+
+2. Add instructions for allowed paths, local checks and actions requiring approval. Require a plan before edits.
+
+3. Ask for a read-only plan for your first issue. Compare proposed files and commands against those boundaries.
+
+## Ask Claude or Codex for help
+
+> Read my sanitised Product Context and relevant evidence. Work on “Set agent boundaries” only. Open your repository instructions. Identify one permitted task and protected areas such as live configuration and user records. Add instructions for allowed paths, local checks and actions requiring approval. Require a plan before edits. Ask for a read-only plan for your first issue. Compare proposed files and commands against those boundaries. Return a proposed agent review card with these fields — Issue, Allowed paths, Restricted actions, Local check, Proposed change, Review decision. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+
+## Check your work
+
+> Review my agent review card against this standard — The plan stays within scope and names a verification command. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+
+## Submit
+
+Complete the downloadable worksheet. In the shared Day 3 GitHub update, include a redacted link or short result, the decision and any open issue. Keep private material outside public repositories.
+
+**Done when** — The plan stays within scope and names a verification command. If blocked, record the missing check and owner instead of marking it passed.
+
+</Section>

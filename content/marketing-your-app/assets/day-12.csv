@@ -1,0 +1,2 @@
+Window,Source,Eligible visits,Actions,Test actions,Real actions,Conversion rate,Activation event
+Example,Demo,10,3,1,=D2-E2,"=IF(C2>0,F2/C2,"""")",First completed task

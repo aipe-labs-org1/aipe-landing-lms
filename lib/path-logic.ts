@@ -104,7 +104,13 @@ export type PublishedIndex = Map<string, PublishedLesson>;
 export function dayLessons(day: PathDay, tool: Tool | null, published: PublishedIndex) {
   const declared = [...day.lessons.any, ...(tool ? day.lessons[tool] : [])];
   return {
-    required: declared.filter((id) => published.has(id)),
+    // Keep the legacy assignment until its short replacement is visible on this route.
+    required: declared.filter((id) => {
+      if (!published.has(id)) return false;
+      const replacement = id.startsWith("marketing/") ? "marketing-your-app/"
+        : id.startsWith("scalable-engineering/") ? "scaling-your-app/" : null;
+      return !replacement || !declared.some((other) => other.startsWith(replacement) && published.has(other));
+    }),
     unpublished: declared.filter((id) => !published.has(id)),
   };
 }

@@ -146,7 +146,7 @@ export const getAllCourses = cache(async (): Promise<Course[]> => {
  * syllabus, can't be opened, and don't count towards progress. Use getAllCourses for team views.
  */
 export const getCourses = cache(async (): Promise<Course[]> =>
-  (await getAllCourses()).map((c) => ({ ...c, lessons: c.lessons.filter((l) => l.status !== "draft") })),
+  (await getAllCourses()).map((c) => ({ ...c, lessons: c.lessons.filter((l) => l.status !== "draft") })).filter((course) => course.lessons.length > 0),
 );
 
 /** `drafts: true` (team preview) includes draft lessons; members never get them. */

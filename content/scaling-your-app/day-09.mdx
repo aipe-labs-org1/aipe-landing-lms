@@ -1,0 +1,52 @@
+---
+title: "Verify the live pilot"
+day: 9
+type: "text"
+duration: "15–20 min"
+category: "deploy"
+stack: "any"
+status: "draft"
+summary: "A successful build proves compilation. A smoke check confirms the deployed route, configuration and dependencies work together."
+objectives: ["Verify the live pilot","Produce a deployment record"]
+quiz: [{"q":"Which is stronger evidence for “Verify the live pilot”?","options":["the hosting build badge","a clean-session journey on the pilot"],"answer":1,"explain":"A successful build proves compilation. A smoke check confirms the deployed route, configuration and dependencies work together. A fresh user can complete the intended journey on the deployed revision."}]
+passScore: 1
+checklist: ["Confirm the Day 8 release decision and approved pilot URL. Record the deployed revision.","Open a clean session as a pilot user. Complete the core action with synthetic input and verify its result.","Check refresh behaviour and one restricted route if applicable. Stop invitations and use the recovery plan if a critical check fails.","A fresh user can complete the intended journey on the deployed revision"]
+github: false
+assets: [{"title":"Deployment record","file":"day-09.csv","kind":"template"}]
+---
+
+## Why this matters
+
+A successful build proves compilation. A smoke check confirms the deployed route, configuration and dependencies work together.
+
+Use your own app for **Deploy the pilot**. Start with your latest Product Context and the previous day’s evidence. Reuse work already completed today.
+
+## How to judge the result
+
+Compare the hosting build badge with a clean-session journey on the pilot. The second gives your reviewer a way to check the claim. If only your existing session works, check redirects and environment-specific configuration names.
+
+<Section name="practical">
+
+## Apply it to your app
+
+1. Confirm the Day 8 release decision and approved pilot URL. Record the deployed revision.
+
+2. Open a clean session as a pilot user. Complete the core action with synthetic input and verify its result.
+
+3. Check refresh behaviour and one restricted route if applicable. Stop invitations and use the recovery plan if a critical check fails.
+
+## Ask Claude or Codex for help
+
+> Read my sanitised Product Context and relevant evidence. Work on “Verify the live pilot” only. Confirm the Day 8 release decision and approved pilot URL. Record the deployed revision. Open a clean session as a pilot user. Complete the core action with synthetic input and verify its result. Check refresh behaviour and one restricted route if applicable. Stop invitations and use the recovery plan if a critical check fails. Return a proposed deployment record with these fields — URL, Revision, Time, User role, Action, Expected, Observed, Release decision. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+
+## Check your work
+
+> Review my deployment record against this standard — A fresh user can complete the intended journey on the deployed revision. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+
+## Submit
+
+Complete the downloadable worksheet. In the shared Day 9 GitHub update, include a redacted link or short result, the decision and any open issue. Keep private material outside public repositories.
+
+**Done when** — A fresh user can complete the intended journey on the deployed revision. If blocked, record the missing check and owner instead of marking it passed.
+
+</Section>

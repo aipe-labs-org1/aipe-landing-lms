@@ -1,0 +1,52 @@
+---
+title: "Check access and secrets"
+day: 5
+type: "text"
+duration: "15–20 min"
+category: "build"
+stack: "any"
+status: "draft"
+summary: "Hiding a button changes the interface. Access decisions belong where the resource is served. Public client bundles are visible to users."
+objectives: ["Check access and secrets","Produce a access checklist"]
+quiz: [{"q":"Which is stronger evidence for “Check access and secrets”?","options":["hiding an edit control","verifying enforcement at the resource"],"answer":1,"explain":"Hiding a button changes the interface. Access decisions belong where the resource is served. Public client bundles are visible to users. Allowed behaviour works and protected actions are denied without leaking values."}]
+passScore: 1
+checklist: ["Classify configuration by public or private status using names only. Review the client build configuration.","With synthetic test identities, check one allowed and one disallowed action in your own test environment. For a public site verify editing requires owner access.","Document results and block release on unintended access. If a credential was exposed, revoke and replace it before proceeding.","Allowed behaviour works and protected actions are denied without leaking values"]
+github: false
+assets: [{"title":"Access checklist","file":"day-05.csv","kind":"template"}]
+---
+
+## Why this matters
+
+Hiding a button changes the interface. Access decisions belong where the resource is served. Public client bundles are visible to users.
+
+Use your own app for **Security and data check**. Start with your latest Product Context and the previous day’s evidence. Reuse work already completed today.
+
+## How to judge the result
+
+Compare hiding an edit control with verifying enforcement at the resource. The second gives your reviewer a way to check the claim. If roles are unavailable, use a local permission test and flag the live check as pending.
+
+<Section name="practical">
+
+## Apply it to your app
+
+1. Classify configuration by public or private status using names only. Review the client build configuration.
+
+2. With synthetic test identities, check one allowed and one disallowed action in your own test environment. For a public site verify editing requires owner access.
+
+3. Document results and block release on unintended access. If a credential was exposed, revoke and replace it before proceeding.
+
+## Ask Claude or Codex for help
+
+> Read my sanitised Product Context and relevant evidence. Work on “Check access and secrets” only. Classify configuration by public or private status using names only. Review the client build configuration. With synthetic test identities, check one allowed and one disallowed action in your own test environment. For a public site verify editing requires owner access. Document results and block release on unintended access. If a credential was exposed, revoke and replace it before proceeding. Return a proposed access checklist with these fields — Resource, Role, Expected, Observed, Configuration name, Exposure risk, Resolution. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+
+## Check your work
+
+> Review my access checklist against this standard — Allowed behaviour works and protected actions are denied without leaking values. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+
+## Submit
+
+Complete the downloadable worksheet. In the shared Day 5 GitHub update, include a redacted link or short result, the decision and any open issue. Keep private material outside public repositories.
+
+**Done when** — Allowed behaviour works and protected actions are denied without leaking values. If blocked, record the missing check and owner instead of marking it passed.
+
+</Section>

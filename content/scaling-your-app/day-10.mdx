@@ -1,0 +1,52 @@
+---
+title: "Recover from a failed action"
+day: 10
+type: "text"
+duration: "15–20 min"
+category: "deploy"
+stack: "any"
+status: "draft"
+summary: "An interrupted request can leave the user unsure whether an action completed. Retrying blindly may create a duplicate."
+objectives: ["Recover from a failed action","Produce a failure rehearsal"]
+quiz: [{"q":"Which is stronger evidence for “Recover from a failed action”?","options":["checking existing state before retry","repeating every failed request automatically"],"answer":0,"explain":"An interrupted request can leave the user unsure whether an action completed. Retrying blindly may create a duplicate. The user can recover without an unintended duplicate."}]
+passScore: 1
+checklist: ["In local or preview mode simulate an offline request or rejected fixture during the main journey.","Check that the user sees a useful message and retains safe input. Restore connectivity and verify state before retrying.","Retry once where safe and confirm exactly one intended result. Record recovery time and an issue for any discrepancy.","The user can recover without an unintended duplicate"]
+github: false
+assets: [{"title":"Failure rehearsal","file":"day-10.csv","kind":"template"}]
+---
+
+## Why this matters
+
+An interrupted request can leave the user unsure whether an action completed. Retrying blindly may create a duplicate.
+
+Use your own app for **Rehearse the journey and the failures**. Start with your latest Product Context and the previous day’s evidence. Reuse work already completed today.
+
+## How to judge the result
+
+Compare repeating every failed request automatically with checking existing state before retry. The second gives your reviewer a way to check the claim. If the operation has external effects, use a sandbox or mock and never trigger a real payment.
+
+<Section name="practical">
+
+## Apply it to your app
+
+1. In local or preview mode simulate an offline request or rejected fixture during the main journey.
+
+2. Check that the user sees a useful message and retains safe input. Restore connectivity and verify state before retrying.
+
+3. Retry once where safe and confirm exactly one intended result. Record recovery time and an issue for any discrepancy.
+
+## Ask Claude or Codex for help
+
+> Read my sanitised Product Context and relevant evidence. Work on “Recover from a failed action” only. In local or preview mode simulate an offline request or rejected fixture during the main journey. Check that the user sees a useful message and retains safe input. Restore connectivity and verify state before retrying. Retry once where safe and confirm exactly one intended result. Record recovery time and an issue for any discrepancy. Return a proposed failure rehearsal with these fields — Scenario, Environment, Message, State before retry, Recovery action, Final count, Time, Issue. Mark missing observations unknown. Suggest the smallest safe local check. Do not change live systems, contact people, spend money or invent results. Ask before editing files.
+
+## Check your work
+
+> Review my failure rehearsal against this standard — The user can recover without an unintended duplicate. For each claim quote the supporting evidence or mark it missing. Flag sensitive data and propose one corrective check. Do not run commands or make changes.
+
+## Submit
+
+Complete the downloadable worksheet. In the shared Day 10 GitHub update, include a redacted link or short result, the decision and any open issue. Keep private material outside public repositories.
+
+**Done when** — The user can recover without an unintended duplicate. If blocked, record the missing check and owner instead of marking it passed.
+
+</Section>
