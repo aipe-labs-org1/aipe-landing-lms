@@ -447,3 +447,9 @@ main[tabindex="-1"]:focus { outline: none; }
 .path-note { color: var(--text-muted); margin: 4px 0 12px; }
 .tool-options { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
 @media (max-width: 560px) { .path-row { flex-wrap: wrap; } .path-num { min-width: 0; } }
+
+/* Mermaid diagrams */
+/* Light card in both themes: lesson diagrams use fixed pastel fills. */
+.mermaid-diagram { margin: 18px 0; padding: 16px; background: #fff; color: #1a1a1a; border: 1px solid rgba(128,128,128,.25); border-radius: 10px; overflow-x: auto; text-align: center; }
+.mermaid-diagram svg { max-width: 100%; height: auto; }
+.mermaid-loading { color: #666; font: 12px var(--mono); }
